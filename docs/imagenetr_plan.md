@@ -12,10 +12,12 @@ CIFAR-100 と同じ比較を ImageNet-R-T（T ∈ {5, 20, 50}）で行う。
 
 | 学習の方式 | チェックポイント | マージ手法 |
 |---|---|---|
-| **full**（全パラメータ学習） | **論文のときのものを流用する（学習しない）** | fine-tune、MAGMAX、Tunable MAGMAX（Label、OT）、TIES、Tunable TIES（Label、OT） |
+| **full**（全パラメータ学習） | **論文のときのものを流用する（学習しない）** | **Tunable TIES（Label、OT）だけ実行する。** fine-tune、MAGMAX、Tunable MAGMAX（Label、OT）、TIES、random_mix、average は論文の結果を使う |
 | **lora-reuse**（1 つの LoRA を全タスクで学習し続ける） | 新しく学習する | fine-tune、MAGMAX、Tunable MAGMAX（Label、OT）、TIES、Tunable TIES（Label、OT）、**random_mix、average** |
 
-- full の random_mix と average は、論文の結果（流用するチェックポイントからマージしたもの）を使う。今回は実行しない。
+- full は、論文の結果がある手法（fine-tune、MAGMAX、Tunable MAGMAX、TIES、random_mix、average）をすべて流用し、結果のない Tunable TIES だけを実行する（2026-11-25 に決定）。
+  - 論文の結果は旧コード（`~/magmax-masked`）で評価したもので、ターゲット環境に混ぜるタスクを、プロセス全体の乱数で選んでいた。そのため、同じ target id でも、手法によって、また今のコードとも、選ばれたタスクが違う（今のコードと一致したのは、比べた 1,386 件のうち 3 件だけ）。
+  - この違いは結論に影響しないと判断して流用する。報告書にはこの点を書く（§5）。
 - 次のものは今回の範囲に入れない。
   - lora-merge（タスクごとの LoRA。O-LoRA の方式）
   - Core Space（`--merge_space core`）
@@ -48,13 +50,12 @@ CIFAR-100 と同じ比較を ImageNet-R-T（T ∈ {5, 20, 50}）で行う。
 3. **ImageNet-R の分割を置く。**
    - 置き場所：`$MAGMAX_DATA_DIR/imagenet-r/{train,test}/<クラス名>/`（論文のときの分割）
    - 今回の変更で、`train/`・`test/` がなければ分割し直さずにエラーにする（§3.1）。
-4. **論文の full の random_mix・average の結果 JSON を、今の構成の場所に置く。**
-   - 置き場所：`logs/results/vision/ViT-B-16/sequential_finetuning/class_incremental/full/ImageNetR-{T}/taskseq_A/{random_mix,average}/`
+4. **論文の full の結果 JSON（Tunable TIES 以外の全手法）を、今の構成の場所に置く。**
+   - 置き場所：`logs/results/vision/ViT-B-16/sequential_finetuning/class_incremental/full/ImageNetR-{T}/taskseq_A/<merge_fn>/`
+   - 結果 JSON がある環境は「評価済み」として飛ばされるので、置いた手法は実行されない。
    - ファイル名は今のコードが書く名前（`{merge_fn}_lambda0.5_target{id}_seed{s}.json`）にそろえる。中身に `overall_accuracy`、`average_accuracy`、`taskwise_accuracies` があることを確かめる（集計スクリプトがこのキーを読む）。
    - `logs/README.md` の索引に、どの実行の結果をどこから持ってきたかを書く。
-5. **論文の、それ以外の手法の結果を `logs/results/.../full/ImageNetR-*/` に置かない。**
-   - 対象：finetune、magmax、masked_magmax_with_targetdata、ties
-   - 結果 JSON があると、その環境は「評価済み」として飛ばされ、今回のコードで評価し直されない。残す場合は `logs/legacy/` に置く。
+5. **論文の結果は、元の名前のまま `logs/legacy/` にも残す。**
 6. **lora-reuse の ImageNet-R のチェックポイントと結果がないことを確かめる。**
    - 対象：`checkpoints/.../ImageNetR-{T}-lora-reuse/` と `logs/results/.../lora-reuse/ImageNetR-*/`
    - あると、学習や評価が飛ばされる。古いものがあれば `legacy/` に移す。
@@ -73,8 +74,8 @@ CIFAR-100 と同じ比較を ImageNet-R-T（T ∈ {5, 20, 50}）で行う。
 | 1. full のチェックポイント | 論文のときのもの（`/mnt/ssd/KeiHiroshima/magmax_offline/checkpoints/ViT-B-16/.../ImageNetR-{T}/ft-pattern_A-epochs-10-seed:{s}/`、2025-12）を、`$MAGMAX_BASE_DIR`（`/mnt/ssd/KeiHiroshima/tunable_magmax`）の下に、ファイルごとのシンボリックリンクで置いた（225 個）。ディレクトリは実体なので、新しく書かれるものは `magmax_offline` に入らない |
 | 2. `zeroshot.pt` | `magmax_offline` のもの（2025-08）と `tunable_magmax` のもの（2026-09）はファイルが違うが、302 個のテンソルがすべて一致した（保存のしかたの違いだけ）。そのため `tunable_magmax` のものをそのまま使う。CIFAR-100 の実験とも同じ θ₀ になる |
 | 3. ImageNet-R の分割 | `/mnt/ssd/KeiHiroshima/data/imagenet-r/{train,test}`（2025-05、train 23,826 枚・test 6,000 枚、200 クラス）。旧コードの既定の `DATA_DIR` も同じ場所なので、論文のチェックポイントを学習したときの分割である。サブセット（`imagenet-r_subsets/052bfbb5.../`）はすでに完成していた（`config.json` あり）ので、作り直していない |
-| 4. full の random_mix・average | 論文の結果を `logs/results/vision/.../full/ImageNetR-{T}/taskseq_A/{random_mix,average}/` に置いた。詳細は [logs/README.md](../logs/README.md) の「2026-11-25 ImageNet-R の準備の記録」 |
-| 5. それ以外の論文の結果 | `logs/legacy/vision/.../merging_target_data/ImageNetR-{T}/` にだけ置いた |
+| 4. full の論文の結果 | finetune、ties、magmax、masked_magmax_with_targetdata（4 種類の類似度）、random_mix、average を、今のコードが書く名前で `logs/results/vision/.../full/ImageNetR-{T}/taskseq_A/` に置いた（2,079 ファイル）。今のコードと同じパスの組み立てで、full の全環境（T=50 の target 26 を除く）が「評価済み」と判定されることを確かめた。詳細は [logs/README.md](../logs/README.md) の「2026-11-25 ImageNet-R の準備の記録」 |
+| 5. 論文の結果の原本 | `logs/legacy/vision/.../merging_target_data/ImageNetR-{T}/` に、元の名前のまま置いた |
 | 6. lora-reuse の既存のもの | チェックポイント（`ImageNetR-*-lora-reuse`）も結果もないことを確かめた |
 | 7. 環境 | `uv sync` 済み。wandb は `~/.netrc` にログイン情報がある |
 | 8. 準備用のスクリプト | `uv run python -m src.datasets.prepare_imagenetr` が `ready` を返した（終了コード 0）。T=50 では 50 タスクのうち 30 タスクで train が 500 枚に足りない（マージのときに警告を出して少ないまま使う） |
@@ -127,8 +128,8 @@ CIFAR-100 と同じ比較を ImageNet-R-T（T ∈ {5, 20, 50}）で行う。
 
 | ファイル | variants | merge_fns | 学習 | 実行の記録 |
 |---|---|---|---|---|
-| `imagenetr_lora_reuse.sh` | full、lora-reuse | finetune、magmax、masked_magmax_with_targetdata（labels、ot_embedded） | lora-reuse だけ学習する（`merge_only_variants="full"`） | `logs/runs/vision/imagenetr_lora_reuse/` |
-| `imagenetr_tunable_ties.sh` | full、lora-reuse | ties、weighted_ties_with_targetdata（labels、ot_embedded） | しない（`merge_only_variants="full lora-reuse"`） | `logs/runs/vision/imagenetr_tunable_ties/` |
+| `imagenetr_lora_reuse.sh` | lora-reuse | finetune、magmax、masked_magmax_with_targetdata（labels、ot_embedded） | 学習する（full の結果は論文のものを使うので、full のジョブはない） | `logs/runs/vision/imagenetr_lora_reuse/` |
+| `imagenetr_tunable_ties.sh` | full、lora-reuse | ties、weighted_ties_with_targetdata（labels、ot_embedded）。full の ties は論文の結果があるので、全環境を飛ばしてマージもしない | しない（`merge_only_variants="full lora-reuse"`） | `logs/runs/vision/imagenetr_tunable_ties/` |
 | `imagenetr_baselines.sh` | lora-reuse | random_mix、average | しない（`merge_only_variants="lora-reuse"`） | `logs/runs/vision/imagenetr_baselines/` |
 
 - 結果は `logs/results/vision/ViT-B-16/sequential_finetuning/class_incremental/{full,lora-reuse}/ImageNetR-{5,20,50}/taskseq_A/<merge_fn>/` に書かれる。CIFAR-100 の結果と同じディレクトリに並ぶが、データセット名のディレクトリで分かれるので混ざらない。
@@ -191,6 +192,6 @@ bash scripts/vision/launch_experiment.sh imagenetr_baselines      # 同上
   - Tunable TIES と TIES の比較
   - random_mix、average を含めた論文 Table 3 と同じ形式の表
 - 注意として、次のことを報告書に書く。
-  - full の random_mix・average だけが旧コードで評価した結果であること。
+  - full の Tunable TIES 以外の手法は、旧コードで評価した論文の結果であること。旧コードは手法ごとに別のタスクの組み合わせでターゲット環境を作っていたので、同じ target id でも環境が完全には同じでないこと（§1）。
   - 旧コードの random_mix は環境ごとに混合を決めていたが、今のコードは 1 回決めた混合を全環境で使うこと（[vision_tunable_ties_report.md](vision_tunable_ties_report.md) §1）。
 - `logs/README.md` の索引に 1 行足す。

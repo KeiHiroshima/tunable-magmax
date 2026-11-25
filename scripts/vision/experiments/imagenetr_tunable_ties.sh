@@ -4,6 +4,9 @@
 # paper's) and one LoRA adapter reused across splits (trained by
 # imagenetr_lora_reuse). Nothing is trained: every variant is merge only, so a
 # missing split fails the job. Launch after imagenetr_lora_reuse has finished.
+# full's TIES results are the paper's (docs/imagenetr_plan.md §2.1): its ties
+# jobs find every environment finished and skip them without merging, so for
+# full only Tunable TIES is computed.
 # Sourced by scripts/vision/launch_experiment.sh.
 
 export MAGMAX_BASE_DIR=/mnt/ssd/KeiHiroshima/tunable_magmax

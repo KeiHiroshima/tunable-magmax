@@ -2,8 +2,8 @@
 # LoRA adapter reused across splits (docs/imagenetr_plan.md), merged from the
 # checkpoints imagenetr_lora_reuse trained. Merge only: a missing split fails
 # the job. full fine-tuning's random_mix and average are the paper's results
-# (placed under logs/results/vision/.../full/ImageNetR-<T>/ beforehand), not
-# run here. Launch after imagenetr_lora_reuse has finished.
+# (placed under logs/results/vision/.../full/ImageNetR-<T>/; docs/imagenetr_plan.md
+# §2.1), not run here. Launch after imagenetr_lora_reuse has finished.
 # Sourced by scripts/vision/launch_experiment.sh.
 
 export MAGMAX_BASE_DIR=/mnt/ssd/KeiHiroshima/tunable_magmax
