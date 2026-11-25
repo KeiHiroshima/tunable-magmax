@@ -2,7 +2,7 @@
 
 CIFAR-100 で行った vision の実験（[vision_lora_reuse_report.md](vision_lora_reuse_report.md)、[vision_tunable_ties_report.md](vision_tunable_ties_report.md)）を、ImageNet-R（`--dataset ImageNetR`）でも行う計画をまとめる。
 
-- 状態：**実装・単体テスト・ローカルでの動作確認（ダミーのデータとチェックポイント）は完了。サーバーでの整備（§2）、試し実行と本実験（§4）は未実施。**
+- 状態：**実装・単体テスト・ローカルでの動作確認（ダミーのデータとチェックポイント）は完了。zeus03 での整備（§2）は 2026-11-25 に完了（§2.1）。試し実行と本実験（§4）は未実施。**
 - ブランチ：`exp/imagenet-r`（`origin/scaling` の bed4b2e から作成）
 - 関連文書：[vision_pipeline.md](vision_pipeline.md)（vision の処理の流れ）、[logs/README.md](../logs/README.md)（結果と実行の記録の置き場所）
 
@@ -63,6 +63,27 @@ CIFAR-100 と同じ比較を ImageNet-R-T（T ∈ {5, 20, 50}）で行う。
    - `wandb` にログインしておく（学習は `wandb.init` を呼ぶ）。
 8. **準備用のスクリプトを実行する**（§3.1）。サブセットを作り、1〜3 が整っているかを確かめる。エラーがなくなるまで直してから実験を起動する。
 9. **メモリを確かめる。** full の T=50 の TIES と Tunable TIES は、1 ジョブで約 216 GB を使う（CIFAR-100 での実測。モデルが同じなので ImageNet-R でも同じ）。CIFAR-100 のときと同じサーバーで行う。
+
+### 2.1 整備の記録（2026-11-25、zeus03）
+
+実験は zeus03 で行う。full のチェックポイント、`zeroshot.pt`、ImageNet-R の分割、論文の結果がすべてこのマシンにあるので、ほかのマシンへは移さない（CIFAR-100 の実験は zeus01 で行ったが、ImageNet-R の結果どうしは同じマシンの同じチェックポイントからマージする）。
+
+| 項目 | 結果 |
+|---|---|
+| 1. full のチェックポイント | 論文のときのもの（`/mnt/ssd/KeiHiroshima/magmax_offline/checkpoints/ViT-B-16/.../ImageNetR-{T}/ft-pattern_A-epochs-10-seed:{s}/`、2025-12）を、`$MAGMAX_BASE_DIR`（`/mnt/ssd/KeiHiroshima/tunable_magmax`）の下に、ファイルごとのシンボリックリンクで置いた（225 個）。ディレクトリは実体なので、新しく書かれるものは `magmax_offline` に入らない |
+| 2. `zeroshot.pt` | `magmax_offline` のもの（2025-08）と `tunable_magmax` のもの（2026-09）はファイルが違うが、302 個のテンソルがすべて一致した（保存のしかたの違いだけ）。そのため `tunable_magmax` のものをそのまま使う。CIFAR-100 の実験とも同じ θ₀ になる |
+| 3. ImageNet-R の分割 | `/mnt/ssd/KeiHiroshima/data/imagenet-r/{train,test}`（2025-05、train 23,826 枚・test 6,000 枚、200 クラス）。旧コードの既定の `DATA_DIR` も同じ場所なので、論文のチェックポイントを学習したときの分割である。サブセット（`imagenet-r_subsets/052bfbb5.../`）はすでに完成していた（`config.json` あり）ので、作り直していない |
+| 4. full の random_mix・average | 論文の結果を `logs/results/vision/.../full/ImageNetR-{T}/taskseq_A/{random_mix,average}/` に置いた。詳細は [logs/README.md](../logs/README.md) の「2026-11-25 ImageNet-R の準備の記録」 |
+| 5. それ以外の論文の結果 | `logs/legacy/vision/.../merging_target_data/ImageNetR-{T}/` にだけ置いた |
+| 6. lora-reuse の既存のもの | チェックポイント（`ImageNetR-*-lora-reuse`）も結果もないことを確かめた |
+| 7. 環境 | `uv sync` 済み。wandb は `~/.netrc` にログイン情報がある |
+| 8. 準備用のスクリプト | `uv run python -m src.datasets.prepare_imagenetr` が `ready` を返した（終了コード 0）。T=50 では 50 タスクのうち 30 タスクで train が 500 枚に足りない（マージのときに警告を出して少ないまま使う） |
+| 9. メモリと資源 | 376 GB。GPU 0 とコア 0–7 は他の利用者が使うので、3 つの実験の設定を GPU 1・2、コア 8–23 に変えた（`first_core=8`）。`imagenetr_tunable_ties` の large は GPU 1 だけで 1 ジョブずつ動かす |
+
+あわせて、[scripts/vision/run_parallel_experiment.sh](../scripts/vision/run_parallel_experiment.sh) に次の 2 つを足した（NLP の同名のスクリプトと同じ）。
+
+- `first_core`：worker i はコア `first_core + i·cores_per_worker` から `cores_per_worker` 個を使う。既定は 0。
+- ジョブを始める前に、その GPU に他のプロセスがいないかを確かめ、いれば空くまで待つ（`gpu_wait_seconds` ごとに確かめる）。
 
 ## 3. 実装内容
 

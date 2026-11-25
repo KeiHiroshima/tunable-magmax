@@ -26,9 +26,13 @@
 # (uv run python -m src.datasets.prepare_imagenetr); the jobs only read them,
 # and the run stops before starting any job if they are not there.
 #
-# Parallelism: worker i owns GPU i and CPU cores [i*cores_per_worker,
-# (i+1)*cores_per_worker), pinned with taskset, so its DataLoader workers and
-# the CPU-heavy merges never compete with another worker's. Fine-tuning
+# Parallelism: worker i owns GPU gpu_ids[i] and CPU cores
+# [first_core + i*cores_per_worker, first_core + (i+1)*cores_per_worker),
+# pinned with taskset, so its DataLoader workers and the CPU-heavy merges
+# never compete with another worker's, and the cores below first_core are
+# left to other users. Before each job a worker checks that no process is on
+# its GPU, and waits (checking every gpu_wait_seconds) while one is, so it
+# never shares a GPU with someone else's run. Fine-tuning
 # therefore runs on one GPU per job (no DataParallel). Workers take jobs from
 # a shared queue, longest first, so the GPUs stay busy until the queue is
 # empty.
@@ -57,6 +61,8 @@ n_splits_list=${n_splits_list:-"50 20 5"}  # longest first: T=50 has the most pe
 seeds=${seeds:-"3 4 5"}
 gpu_ids=${gpu_ids:-"0 1 2"}
 cores_per_worker=${cores_per_worker:-8}
+first_core=${first_core:-0}
+gpu_wait_seconds=${gpu_wait_seconds:-600}
 export merge_fns=${merge_fns:-"finetune magmax masked_magmax_with_targetdata"}
 export similarity_metrics=${similarity_metrics:-"labels ot_embedded"}
 export dataset=${dataset:-CIFAR100}
@@ -90,8 +96,8 @@ if [ ! -e "${MAGMAX_BASE_DIR}/checkpoints/ViT-B-16/zeroshot.pt" ]; then
 fi
 read -ra gpu_arr <<< "${gpu_ids}"
 n_workers=${#gpu_arr[@]}
-if [ $((n_workers * cores_per_worker)) -gt "$(nproc)" ]; then
-    echo "${n_workers} workers x ${cores_per_worker} cores exceeds $(nproc) cores" >&2
+if [ $((first_core + n_workers * cores_per_worker)) -gt "$(nproc)" ]; then
+    echo "cores ${first_core}-$((first_core + n_workers * cores_per_worker - 1)) exceed the $(nproc) cores available" >&2
     exit 1
 fi
 
@@ -140,7 +146,7 @@ fi
 
 echo "======================================================================================"
 echo "${phase:+phase ${phase}: }MAGMAX_BASE_DIR=${MAGMAX_BASE_DIR}"
-echo "$(cat "${queue}" "${heavy_queue}" | wc -l) jobs on GPUs (${gpu_ids}), ${cores_per_worker} cores each; logs: ${log_dir}/"
+echo "$(cat "${queue}" "${heavy_queue}" | wc -l) jobs on GPUs (${gpu_ids}), cores ${first_core}-$((first_core + n_workers * cores_per_worker - 1)) (${cores_per_worker} per GPU); logs: ${log_dir}/"
 echo "dataset=${dataset} merge_fns=(${merge_fns}) similarity_metrics=(${similarity_metrics}) epochs=${epochs}"
 echo "merge only (never trained): ${merge_only_variants:-none}"
 echo "results: logs/results/vision/.../${results_prefix:+${results_prefix}/}{full,lora-merge,lora-reuse}/, fine-tuning logs: .../${ft_log_prefix}[-lora|-lora-reuse]/"
@@ -196,16 +202,26 @@ run_job() {
         dir_name=${results_prefix:+${results_prefix}/}${method} gpu_id=0 bash "${script_dir}/merge_comparison.sh" || return 1
 }
 
+# Number of processes on a GPU, whoever runs them (short options only:
+# test/characterization/test_cli_surface.py checks every long option a script uses).
+gpu_process_count() {
+    nvidia-smi -i "$1" -q -d PIDS | grep -c "Process ID"
+}
+
 worker() {
     local i=$1
     local gpu=${gpu_arr[$i]}
-    local first=$((i * cores_per_worker))
+    local first=$((first_core + i * cores_per_worker))
     local cores="${first}-$((first + cores_per_worker - 1))"
     while true; do
         local job=""
         [ "${i}" -lt "${heavy_workers}" ] && job=$(pop_job "${heavy_queue}")
         [ -z "${job}" ] && job=$(pop_job "${queue}")
         [ -z "${job}" ] && break
+        while [ "$(gpu_process_count "${gpu}")" -gt 0 ]; do
+            echo "$(date '+%F %T') [GPU ${gpu}] busy with another process; waiting ${gpu_wait_seconds}s before ${job}"
+            sleep "${gpu_wait_seconds}"
+        done
         read -r variant n_splits seed <<< "${job}"
         local log=${log_dir}/${variant}_${dataset}-${n_splits}_seed${seed}.log
         echo "$(date '+%F %T') [GPU ${gpu}, cores ${cores}] start ${job} (log: ${log})"

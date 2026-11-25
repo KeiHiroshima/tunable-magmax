@@ -44,6 +44,7 @@ logs/
 | 2026-11 | vision の Tunable TIES | [vision_tunable_ties_report.md](../docs/vision_tunable_ties_report.md) | `results/vision/.../{full,lora-reuse}/` の `ties`、`weighted_ties_with_targetdata` | `runs/vision/tunable_ties/` | zeus01 |
 | 2026-10 | NLP の StdCL / LSB（6 手法） | [nlp_results_report.md](../docs/nlp_results_report.md)、[nlp_lsb_report.md](../docs/nlp_lsb_report.md) | `results/nlp/t5-base/{StdCL,LSB}/`、`results/nlp/t5-large/{StdCL-lora,LSB-lora}/` | `runs/nlp/sweep/`、`runs/nlp/stdout/` | 記録なし（t5-base の LoRA だけ別のマシン） |
 | 2026-11 | NLP の Tunable TIES（LSB） | [nlp_tunable_ties_report.md](../docs/nlp_tunable_ties_report.md) | `results/nlp/*/LSB*/` の `weighted_ties_with_targetdata`、`results/nlp/*/LSB-lora-reuse/` | `runs/nlp/tunable_ties/` | zeus03 |
+| 2025-12〜2026-01 | ImageNet-R の論文の結果（旧コード `~/magmax-masked`、`MAGMAX_BASE_DIR=/mnt/ssd/KeiHiroshima/magmax_offline`） | [imagenetr_plan.md](../docs/imagenetr_plan.md) | `legacy/vision/.../merging_target_data/ImageNetR-{5,20,50}/`（評価結果）、`legacy/vision/.../merging/ImageNetR-{5,20,50}/`（`acc`・`bwt` の CSV と図）。random_mix と average だけ、今の名前で `results/vision/.../full/ImageNetR-{5,20,50}/taskseq_A/{random_mix,average}/` にもコピーした | — | zeus03 |
 
 集計の CSV：
 
@@ -57,6 +58,18 @@ logs/
 ### このマシン（zeus03）にないデータ
 
 - **t5-base の LSB-lora**（[nlp_lsb_report.md](../docs/nlp_lsb_report.md) の t5-base LoRA）：別のマシンで実行した。結果は `results/nlp/t5-base/LSB-lora/` に入るはずだが、まだコピーしていない。
+
+## 2026-11-25 ImageNet-R の準備の記録
+
+[docs/imagenetr_plan.md](../docs/imagenetr_plan.md) §2 の整備のうち、`logs/` に関わるもの。元のファイルは変えていない。
+
+- **論文の ImageNet-R の結果をコピーした**（元：`~/magmax-masked/logs/ViT-B-16/sequential_finetuning/class_incremental/`）。
+  - `merging_target_data/ImageNetR-{5,20,50}/` と `merging/ImageNetR-{5,20,50}/` を、同じ名前で `legacy/vision/.../` に置いた（計 2,752 ファイル。中身が元と同じことを確かめた）。
+  - full の random_mix と average は、今回の実験で論文の結果を使う（計画書 §1）。そこで、`results/vision/.../full/ImageNetR-{T}/taskseq_A/` にも置いた（462 ファイル）。
+    - 旧コードのディレクトリ名 `merge_rnd_mix`・`sum` を、今の `random_mix`・`average` に変えた。ファイル名の先頭も同じように変えた（例：`sum_lambda0.5_target10_seed3.json` → `average_lambda0.5_target10_seed3.json`）。中身は変えていないので、JSON の `merging_function` は旧い名前（`sum` など）のまま。
+    - 旧コードの average も、マージしたベクトルをタスク数で割っている（`~/magmax-masked/src/eval.py`）。今の average と同じ計算である。random_mix は、旧コードでは環境ごとに混合を決めていた。
+  - それ以外の手法（finetune、ties、merge_max_abs、merge_max_abs_masked_with_targetdata など）は `legacy/` だけに置いた。`results/` にあると、今回のコードで評価し直されずに飛ばされる。
+- **full のチェックポイント**（`logs/` の外）：`/mnt/ssd/KeiHiroshima/tunable_magmax/checkpoints/ViT-B-16/sequential_finetuning/class_incremental/ImageNetR-{5,20,50}/ft-pattern_A-epochs-10-seed:{3,4,5}/finetuned_*.pt` は、`/mnt/ssd/KeiHiroshima/magmax_offline/...` の同じ名前のファイルへのシンボリックリンク（225 個）。`magmax_offline` を消すと使えなくなる。
 
 ## 2026-11-24 の整理の記録
 
