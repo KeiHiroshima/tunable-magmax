@@ -69,7 +69,7 @@ logs/
 | `vision/.../full/`、`vision/.../lora-reuse/` | CIFAR-100（zeus01）、ImageNet-R（zeus03）の全手法 | 計画書の C1〜C3、R1〜R3（未実行） |
 | `vision/.../ablation_num_tasks/full/` | M を変えた実験（CIFAR-100-20） | C5（未実行） |
 | `vision/.../alpha_icpr/` | α の実験（ICPR 版。λ = 1.0、タスク順序 A・B・C） | `~/magmax-masked/logs/.../(merged)merging_masked_magmax/` からコピー（378 ファイル） |
-| `nlp/t5-base/LSB/`、`nlp/t5-base/LSB-lora-reuse/`、`nlp/t5-large/LSB-lora-reuse/` | NLP の 3 設定 | `logs/results/nlp/` からコピー（1,683・1,197・1,197 ファイル）。LoRA reuse の Rand Mix・Average は計画書の N1 で足す |
+| `nlp/t5-base/LSB/`、`nlp/t5-base/LSB-lora-reuse/`、`nlp/t5-large/LSB-lora-reuse/` | NLP の 3 設定 | `logs/results/nlp/` からコピー（1,683・1,197・1,197 ファイル）。LoRA reuse の Rand Mix・Average は計画書の N1（2026-12-10 完了）の結果をチェックポイントの横からコピー（各 486 ファイル） |
 
 ## 2026-11-25 ImageNet-R の準備の記録
 
