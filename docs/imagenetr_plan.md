@@ -2,7 +2,7 @@
 
 CIFAR-100 で行った vision の実験（[vision_lora_reuse_report.md](vision_lora_reuse_report.md)、[vision_tunable_ties_report.md](vision_tunable_ties_report.md)）を、ImageNet-R（`--dataset ImageNetR`）でも行う計画をまとめる。
 
-- 状態：**実装・単体テスト・ローカルでの動作確認（ダミーのデータとチェックポイント）は完了。zeus03 での整備（§2）は 2026-11-25 に完了（§2.1）。試し実行と本実験（§4）は未実施。**
+- 状態：**この計画は [additional_experiments_plan.md](additional_experiments_plan.md)（2026-12-09）で置き換えた。** ImageNet-R は案 B（全パラも学習し直し、ICPR 版の結果を使わない）で、QuickGELU の CLIP を使って行う（R1〜R3）。以下は元の計画の記録として残す（ICPR 版のチェックポイントと結果を流用する前提で、§2.1 の zeroshot.pt についての記述は誤り：重みは同じだが、ICPR 版は QuickGELU、`tunable_magmax` のものは GELU だった）。
 - ブランチ：`exp/imagenet-r`（`origin/scaling` の bed4b2e から作成）
 - 関連文書：[vision_pipeline.md](vision_pipeline.md)（vision の処理の流れ）、[logs/README.md](../logs/README.md)（結果と実行の記録の置き場所）
 

@@ -149,7 +149,7 @@ echo "${phase:+phase ${phase}: }MAGMAX_BASE_DIR=${MAGMAX_BASE_DIR}"
 echo "$(cat "${queue}" "${heavy_queue}" | wc -l) jobs on GPUs (${gpu_ids}), cores ${first_core}-$((first_core + n_workers * cores_per_worker - 1)) (${cores_per_worker} per GPU); logs: ${log_dir}/"
 echo "dataset=${dataset} merge_fns=(${merge_fns}) similarity_metrics=(${similarity_metrics}) epochs=${epochs}"
 echo "merge only (never trained): ${merge_only_variants:-none}"
-echo "results: logs/results/vision/.../${results_prefix:+${results_prefix}/}{full,lora-merge,lora-reuse}/, fine-tuning logs: .../${ft_log_prefix}[-lora|-lora-reuse]/"
+echo "results: ${results_root:-logs/results}/vision/.../${results_prefix:+${results_prefix}/}{full,lora-merge,lora-reuse}/, fine-tuning logs: .../${ft_log_prefix}[-lora|-lora-reuse]/"
 sed 's/^/  /' "${queue}"
 if [ -s "${heavy_queue}" ]; then
     echo "heavy (${heavy_jobs}), run by the first ${heavy_workers} worker(s) only:"

@@ -4,7 +4,12 @@
 このドキュメントだけを見て、準備から実行・結果の回収までを進められるように書く。
 
 - 作成：2026-12-09（同日に方針を確定して全面改訂）
-- 状態：**計画（未実行）**。流用する結果のコピー（4.2 節）だけ済んでいる
+- 状態（2026-12-09）
+  - 流用する結果のコピー（4.2 節）：済み
+  - 実装（2 節）：I1〜I7 済み（`70e161b` ほか）。テスト 448 件が通る
+  - zeus03 の準備（3.2 節の 1〜5）：済み。`zeroshot.pt`（sha256 `958a49bc…`）と `zeroshot_unpacked.pt`（`c46968df…`）が QuickGELU、`prepare_imagenetr` が `ready`
+  - N1：実行中（2026-12-09 16:26 から。`logs/runs/nlp/lora_reuse_baselines/`）
+  - zeus01 の準備（3.3 節）、試運転、C1〜C5・R1〜R3：未実行
 - 関連：[results-and-reruns.md](results-and-reruns.md)（論文の表と出典。案 B の背景）、[imagenetr_plan.md](imagenetr_plan.md)（ImageNet-R の元の計画。この計画で置き換える）、[logs/README.md](../logs/README.md)（結果の置き場所のルール）
 
 ---
