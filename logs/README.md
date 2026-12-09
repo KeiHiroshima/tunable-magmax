@@ -10,6 +10,7 @@ logs/
 ├── results/      評価結果の JSON。集計スクリプトの入力
 │   ├── vision/ViT-B-16/sequential_finetuning/class_incremental/<学習の方式>/<dataset>-<T>/taskseq_<順序>/<merge_fn>/
 │   └── nlp/<model>/<設定>/ft-pattern_<order>-epochs-<e>-seed:<s>/<merge_fn>/
+├── results-nn/   論文（Neural Networks 版）のための結果。構成は results/ と同じ（docs/additional_experiments_plan.md）
 ├── runs/         実行の記録（run ごとのログ、run_info.txt、実行時のコードの差分、標準出力）
 │   ├── vision/<実験名>/
 │   └── nlp/<実験名>/
@@ -58,6 +59,17 @@ logs/
 ### このマシン（zeus03）にないデータ
 
 - **t5-base の LSB-lora**（[nlp_lsb_report.md](../docs/nlp_lsb_report.md) の t5-base LoRA）：別のマシンで実行した。結果は `results/nlp/t5-base/LSB-lora/` に入るはずだが、まだコピーしていない。
+
+## logs/results-nn/（論文 Neural Networks 版のための結果。2026-12-09〜）
+
+論文に載せる性能比較を、すべて QuickGELU の CLIP でやり直した結果を置く（[docs/additional_experiments_plan.md](../docs/additional_experiments_plan.md)）。`logs/results/` の結果は、構造（GELU と QuickGELU）が揃っていないものを含むので、論文には使わない。
+
+| ディレクトリ | 中身 | 出どころ |
+|---|---|---|
+| `vision/.../full/`、`vision/.../lora-reuse/` | CIFAR-100（zeus01）、ImageNet-R（zeus03）の全手法 | 計画書の C1〜C3、R1〜R3（未実行） |
+| `vision/.../ablation_num_tasks/full/` | M を変えた実験（CIFAR-100-20） | C5（未実行） |
+| `vision/.../alpha_icpr/` | α の実験（ICPR 版。λ = 1.0、タスク順序 A・B・C） | `~/magmax-masked/logs/.../(merged)merging_masked_magmax/` からコピー（378 ファイル） |
+| `nlp/t5-base/LSB/`、`nlp/t5-base/LSB-lora-reuse/`、`nlp/t5-large/LSB-lora-reuse/` | NLP の 3 設定 | `logs/results/nlp/` からコピー（1,683・1,197・1,197 ファイル）。LoRA reuse の Rand Mix・Average は計画書の N1 で足す |
 
 ## 2026-11-25 ImageNet-R の準備の記録
 
