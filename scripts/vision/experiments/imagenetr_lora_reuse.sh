@@ -19,10 +19,9 @@ export merge_only_variants=""
 export n_splits_list="50 20 5"
 export merge_fns="finetune magmax masked_magmax_with_targetdata"
 export similarity_metrics="labels ot_embedded"
-# zeus03: GPU 0 and cores 0-7 are left to other users; two workers on GPUs
-# 1 and 2, pinned to cores 8-15 and 16-23 (set gpu_ids="0 1 2" first_core=0
-# while nobody else is using them; a job still waits for a busy GPU).
-export gpu_ids="1 2"
-export first_core=8
+# zeus03: all three GPUs (GPU 0 cleared for use on 2026-12-10), eight cores
+# each. A job still waits while another process is on its GPU.
+export gpu_ids="0 1 2"
+export first_core=0
 export cores_per_worker=8
 export log_dir=logs/runs/vision/imagenetr_lora_reuse
