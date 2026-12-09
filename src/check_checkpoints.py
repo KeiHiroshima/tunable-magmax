@@ -21,7 +21,33 @@ every long option a shell script uses against the training/merging CLI.
 import os
 import sys
 
+import torch
+
 from src.config import get_zeroshot_checkpoint
+
+
+def gelu_types(module) -> set[str]:
+    """The GELU-family activation classes in `module` ({"QuickGELU"} for
+    OpenAI CLIP built as it was trained, {"GELU"} for open_clip 3.x's default)."""
+    return {type(m).__name__ for m in module.modules() if "GELU" in type(m).__name__}
+
+
+def require_quick_gelu(path) -> None:
+    """Fail unless the saved model at `path` uses QuickGELU throughout.
+
+    Activations are not part of a state dict, so a checkpoint saved by a
+    model built with GELU loads the same weights but computes something else.
+    Every vision run (fine-tuning and merging) checks the zero-shot model it
+    builds on, so a GELU one can never again mix into the results
+    (docs/additional_experiments_plan.md, appendix A).
+    """
+    found = gelu_types(torch.load(path, map_location="cpu", weights_only=False))
+    if found != {"QuickGELU"}:
+        raise RuntimeError(
+            f"{path} uses {sorted(found) or 'no GELU'} activations, not QuickGELU: "
+            "it was built with a different CLIP architecture than the one the OpenAI "
+            "weights were trained with. Point MAGMAX_BASE_DIR at a QuickGELU zeroshot.pt."
+        )
 
 VARIANTS = {
     # variant: (--finetune_mode, --lora_chain), as run_parallel_experiment.sh
