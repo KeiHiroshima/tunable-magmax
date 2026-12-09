@@ -11,6 +11,7 @@
   - N1：完了（2026-12-09 16:26〜12-10 00:31、18 ジョブすべて成功）。結果を `logs/results-nn/nlp/` にコピー済み
   - zeus03 の試運転（ImageNetR-5、seed 3）：完了（2026-12-09 16:39〜22:03）。確認項目（3.5 節）をすべて満たした。全パラは ICPR 版より全手法で 1.5〜1.8 ポイント高い。マージは zeus01 の CIFAR-100 の見積もりの 1.5〜1.8 倍かかった
   - R1〜R3：実行中（2026-12-10 08:06 から。`launch_chain.sh` で順に起動。GPU 0〜2）
+  - zeus01 用の実装（`setup_base_dir.sh`、`cifar_qg_trial.sh`）：済み。zeus01 では pull して 3.3・3.5 節のコマンドを実行するだけ
   - zeus01 の準備（3.3 節）、試運転、C1〜C5：未実行
 - 関連：[results-and-reruns.md](results-and-reruns.md)（論文の表と出典。案 B の背景）、[imagenetr_plan.md](imagenetr_plan.md)（ImageNet-R の元の計画。この計画で置き換える）、[logs/README.md](../logs/README.md)（結果の置き場所のルール）
 
@@ -125,6 +126,9 @@ logs/results-nn/
 | `scripts/vision/experiments/imagenetr_tunable_ties.sh` | 変更（同上） | R2 |
 | `scripts/vision/experiments/imagenetr_baselines.sh` | 変更（同上。full を足す） | R3 |
 | `scripts/nlp/experiments/lora_reuse_baselines.sh` | 新規 | N1 |
+| `scripts/vision/experiments/cifar_qg_trial.sh` | 新規 | zeus01 の試運転（3.5 節） |
+| `scripts/vision/setup_base_dir.sh`、`scripts/vision/base_dirs/{zeus01,zeus03}.sh` | 新規 | ベースのディレクトリの準備と確認（3.2・3.3 節） |
+| `scripts/vision/launch_chain.sh` | 新規 | 実験を順に起動する（3.6 節） |
 
 ### I7. 文書
 
@@ -186,22 +190,30 @@ logs/results-nn/
 
 ### 3.3 zeus01 の準備
 
-1. 実装を取り込んだブランチを `git pull` し、`uv sync`。
-2. 新しいベースのディレクトリを作る。CIFAR-100 の LoRA reuse の adapter（QuickGELU で学習済み）はリンクして使い回す。全パラはリンクしない（学習し直す）。
-   ```bash
-   O=/mnt/ssd/KeiHiroshima/tunable_magmax/checkpoints/ViT-B-16
-   Q=/mnt/ssd/KeiHiroshima/tunable_magmax_qg/checkpoints/ViT-B-16
-   mkdir -p $Q/sequential_finetuning/class_incremental
-   ln -s /mnt/ssd/KeiHiroshima/magmax_offline/checkpoints/ViT-B-16/zeroshot.pt $Q/zeroshot.pt
-   ln -s /mnt/ssd/KeiHiroshima/magmax_offline/checkpoints/ViT-B-16/cachedir $Q/cachedir
-   ln -s $O/zeroshot_unpacked.pt $Q/zeroshot_unpacked.pt
-   for T in 5 20 50; do ln -s $O/sequential_finetuning/class_incremental/CIFAR100-$T-lora-reuse $Q/sequential_finetuning/class_incremental/CIFAR100-$T-lora-reuse; done
-   ```
-   `zeroshot_unpacked.pt` は、このリンク先の `zeroshot.pt` から作られたもので、QuickGELU であることを 2026-12-09 に確かめた。adapter はこれを元に学習したものである。
-3. 3.2 節の 4 と同じ方法で、`zeroshot.pt` と `zeroshot_unpacked.pt` が `{'QuickGELU'}` であることを確かめ、sha256 を記録する。
-4. ディスク：`/mnt/ssd` に 150 GB 以上の空き（CIFAR-100 の全パラのチェックポイントが約 130 GB）。
-5. メモリ：全パラの T=50 の TIES・Tunable TIES が 1 ジョブ 216 GB を使う（2026-11 に zeus01 で実測）。C2 はその前提で段階を分けている。
-6. GPU：3 枚が空いていること。他の利用者がいる場合は、設定ファイルの `gpu_ids`・`first_core` を変える（ジョブは GPU が空くまで待つ）。
+zeus01 ではコードを変えない（5 節）。必要なものはすべてリポジトリにあり、zeus01 では pull して、次のコマンドを実行するだけにする。
+
+```bash
+cd ~/tunable-magmax
+git status                      # コミットしていない変更がないこと（あれば止めて相談する）
+git fetch && git switch exp/imagenet-r-run && git pull
+uv sync
+bash scripts/vision/setup_base_dir.sh zeus01
+```
+
+`setup_base_dir.sh zeus01` は、`scripts/vision/base_dirs/zeus01.sh` の設定で次のことをする（zeus01 以外では何もせずに止まる）。
+
+- `/mnt/ssd/KeiHiroshima/tunable_magmax_qg/checkpoints/ViT-B-16/` に、次のリンクを作る。すでにあるものはリンク先が同じかだけを確かめ、違えば止まる。何も消さず、上書きもしない。
+
+  | リンク | リンク先 | 理由 |
+  |---|---|---|
+  | `zeroshot.pt` | `magmax_offline` の `zeroshot.pt` | QuickGELU（2026-12-09 に確認） |
+  | `cachedir` | `magmax_offline` の `cachedir` | 2026-11 の実行と同じ |
+  | `zeroshot_unpacked.pt` | `tunable_magmax` の `zeroshot_unpacked.pt` | QuickGELU（2026-12-09 に確認）。2026-11 の LoRA reuse はこれを元に学習した |
+  | `sequential_finetuning/class_incremental/CIFAR100-{5,20,50}-lora-reuse` | 2026-11 の adapter のディレクトリ | QuickGELU で学習済みなので、学習し直さずに使う |
+
+  全パラのチェックポイントはリンクしない（C1 で QuickGELU で学習し直す）。
+- `zeroshot.pt`・`zeroshot_unpacked.pt` が QuickGELU であること、SSD の空き（150 GB 以上。全パラのチェックポイントが約 130 GB）、メモリ（256 GB 以上。全パラの T=50 の TIES が 216 GB を使う）、GPU 0〜2 が空いていることを確かめ、sha256 とともに `logs/runs/vision/base_dir_zeus01.txt` に記録する。
+- 最後の行が `result: ready` なら準備完了。どれかを満たさなければ `result: NOT ready` で終わる（終了コード 1）。
 
 ### 3.4 実験
 
@@ -239,44 +251,45 @@ export ft_log_prefix=DEFAULT_NAME
 | # | 設定ファイル | 中身 | ジョブ | GPU 時間 | 結果 |
 |---|---|---|---|---|---|
 | N1 | `scripts/nlp/experiments/lora_reuse_baselines.sh` | `MAGMAX_BASE_DIR=/mnt/ssd/KeiHiroshima/tunable_magmax`、`MAGMAX_OLORA_DATA_DIR=/home/KeiHiroshima/O-LoRA/CL_Benchmark`、`datasets=LSB`、`orders_LSB="4 5 6"`、`seeds="3 4 5"`、`epochs=1`、`target_config=target_data_config_lsb`、`variants="t5-base:lora-reuse t5-large:lora-reuse"`、`finetune=0`、`merge_fns="random_mix average"`、`gpu_ids="1 2"`、`first_core=8`、`cores_per_worker=8`、`log_dir=logs/runs/nlp/lora_reuse_baselines` | 18（各 2 手法） | 約 12〜27 | チェックポイントの横（3.7 節でコピー） |
-| R1 | `imagenetr_lora_reuse` | 共通部分、`dataset=ImageNetR`、`variants="full lora-reuse"`、`merge_only_variants=""`（両方学習する）、`n_splits_list="50 20 5"`、`merge_fns="finetune magmax masked_magmax_with_targetdata"`、`similarity_metrics="labels ot_embedded"`、`gpu_ids="1 2"`、`first_core=8`、`cores_per_worker=8`、`log_dir=logs/runs/vision/imagenetr_lora_reuse` | 18 | 約 36（学習 12、マージ 24） | `full/`、`lora-reuse/` |
-| R2 | `imagenetr_tunable_ties` | R1 と同じ資源・データ、`merge_only_variants="full lora-reuse"`、`merge_fns="ties weighted_ties_with_targetdata"`、段階は small（T=20・5、`heavy_jobs='full 20' heavy_workers=2`）と large（T=50、`gpu_ids=1`）、`log_dir=logs/runs/vision/imagenetr_tunable_ties` | 18 | 約 19 | 同上 |
+| R1 | `imagenetr_lora_reuse` | 共通部分、`dataset=ImageNetR`、`variants="full lora-reuse"`、`merge_only_variants=""`（両方学習する）、`n_splits_list="50 20 5"`、`merge_fns="finetune magmax masked_magmax_with_targetdata"`、`similarity_metrics="labels ot_embedded"`、`gpu_ids="0 1 2"`、`first_core=0`、`cores_per_worker=8`、`log_dir=logs/runs/vision/imagenetr_lora_reuse` | 18 | 約 36（学習 12、マージ 24） | `full/`、`lora-reuse/` |
+| R2 | `imagenetr_tunable_ties` | R1 と同じ資源・データ、`merge_only_variants="full lora-reuse"`、`merge_fns="ties weighted_ties_with_targetdata"`、段階は small（T=20・5、`heavy_jobs='full 20' heavy_workers=2`）と large（T=50、`gpu_ids=0`）、`log_dir=logs/runs/vision/imagenetr_tunable_ties` | 18 | 約 19 | 同上 |
 | R3 | `imagenetr_baselines` | R1 と同じ資源・データ、`variants="full lora-reuse"`、`merge_only_variants="full lora-reuse"`、`merge_fns="random_mix average"`、`log_dir=logs/runs/vision/imagenetr_baselines` | 18 | 約 4 | 同上 |
 
 - R2・R3 は R1 の学習が終わってから起動する。
-- 他の利用者がいない間は GPU 0 も使える（`gpu_ids="0 1 2"`、`first_core=0`）。使う場合でも、ジョブは GPU が空くまで待つ。
+- GPU 0 の使用は 2026-12-10 に了承を得た。ジョブは、GPU に他のプロセスがいれば空くまで待つ。
 - N1 は R1 と GPU を取り合うので、R1 を始める前に終える（N1 は実装の変更を待たずに始められる）。
 
 ### 3.5 試運転
 
-本番の前に、各マシンで T=5・seed 3 だけを動かす。結果は `results_prefix=trial` で `logs/results-nn/.../trial/` に分ける。学習したチェックポイントは本番と同じ場所に書かれ、設定が同じなので本番でそのまま使う。
+本番の前に、各マシンで T=5・seed 3 だけを動かす。結果は `trial/` の下に分ける（本番の評価が「済んでいる」として飛ばされないように）。学習したチェックポイントは本番と同じ場所に書かれ、設定が同じなので本番でそのまま使う。
 
-```bash
-# zeus01（CIFAR-100）。zeus03 では cifar_qg_main を imagenetr_lora_reuse に、gpu_ids を 1 にする
-source scripts/vision/experiments/cifar_qg_main.sh
-results_prefix=trial ft_log_prefix=trial n_splits_list=5 seeds=3 gpu_ids="0 1" \
-    merge_fns="finetune magmax masked_magmax_with_targetdata ties weighted_ties_with_targetdata random_mix average" \
-    log_dir=logs/runs/vision/cifar_qg_trial bash scripts/vision/run_parallel_experiment.sh
-```
+- zeus01（CIFAR-100）：`scripts/vision/experiments/cifar_qg_trial.sh`（C1 の設定を CIFAR-100-5・seed 3 に絞り、全手法でマージする。GPU 0・1）。
+  ```bash
+  bash scripts/vision/launch_experiment.sh cifar_qg_trial     # 端末から切り離して動く
+  tail -f logs/runs/vision/cifar_qg_trial/runner.log
+  ```
+- zeus03（ImageNet-R）：2026-12-09 に実施済み（`logs/runs/vision/imagenetr_trial_qg/`）。
 
-確認すること：
+確認すること（zeus01 の試運転の結果は zeus03 へ `rsync` して確かめる。3.7 節と同じ方法）：
 
-1. ログの先頭に構造の確認（I3）が出て、止まっていないこと。学習したチェックポイント（`finetuned_0.pt`、`adapter_0.pt` の元のモデル）が QuickGELU であること（3.2 節の 4 と同じ方法）。
+1. ログに構造の確認（I3）で止まった跡がなく、全パラの学習が `.../tunable_magmax_qg/.../zeroshot.pt` から始まっていること（ログの `Starting from the zero-shot model`）。学習したチェックポイントが QuickGELU であること。
 2. 全手法の結果 JSON が 26 環境ぶんあること。
 3. 精度の水準（T=5 はウォームアップの違いが小さい。results-and-reruns.md 2 節）：
    - CIFAR-100-5：finetune、MAGMAX、TIES などの平均が、ICPR 版の CIFAR-100-5 とおおむね一致すること（±0.01 程度）。
-   - ImageNet-R-5：ICPR 版の ImageNet-R-5 と大きく離れないこと（平均の学習率が 1.3 倍違うので完全には一致しない。2 ポイント以上低ければ構造かデータを疑う）。
+   - ImageNet-R-5：ICPR 版の ImageNet-R-5 と大きく離れないこと（平均の学習率が 1.3 倍違うので完全には一致しない。2 ポイント以上低ければ構造かデータを疑う）。zeus03 では、全手法で ICPR 版より 1.5〜1.8 ポイント高かった。
 4. 所要時間とピークのメモリ（本番の見積もりを直す）。
-5. 警告（I5）：大量に出る警告があれば、種類を指定して抑える。
+5. 警告（I5）：QuickGELU の警告（`QuickGELU mismatch`）が出ていないこと。
 
 ### 3.6 本番の順番
 
-| マシン | 順番 |
-|---|---|
-| zeus03 | N1（実装の前から可）→ 試運転 → R1 → R2 → R3 |
-| zeus01 | 試運転 → C1 → C2 → C3 → C5 → C4（短いものを先に、長い C4 を最後に） |
+各マシンで、実験を `scripts/vision/launch_chain.sh` で順に起動する。前の実験が終わってから次を起動し、失敗したジョブがあればそこで止まる。チェーン自体も端末から切り離して動く。
 
-各実験は、前のものが終わってから起動する（同じ GPU を使うため）。終わったら `<log_dir>/status`（段階のある実験は `status.<段階>`）に `FAILED` がないことを確かめる。
+| マシン | 順番 | コマンド |
+|---|---|---|
+| zeus03 | N1（済み）→ 試運転（済み）→ R1 → R2 → R3 | `bash scripts/vision/launch_chain.sh imagenetr_lora_reuse imagenetr_tunable_ties imagenetr_baselines`（2026-12-10 08:06 に起動） |
+| zeus01 | 試運転 → C1 → C2 → C3 → C5 → C4（短いものを先に、長い C4 を最後に） | 試運転を確かめてから `bash scripts/vision/launch_chain.sh cifar_qg_main cifar_qg_ties cifar_qg_baselines cifar_qg_num_tasks cifar_qg_similarity` |
+
+進み具合は `logs/runs/vision/chain_<最初の実験>.log`（どの実験が動いているか）と、各実験の `<log_dir>/runner.log`。終わったら `<log_dir>/status`（段階のある実験は `status.<段階>`）に `FAILED` がないことを確かめる。
 
 ### 3.7 結果の回収
 
@@ -339,6 +352,14 @@ done
 - ImageNet-R の ICPR 版の結果：案 B（D1）では使わない。原本は `logs/legacy/` にある。
 
 ---
+
+## 5. git の運用
+
+- **コードを変えるのは zeus03 だけ**にする。zeus01 は `git pull` するだけで、コミットしない。zeus01 で直す必要が出たら、zeus03 で直して push し、zeus01 で pull する。2 台の実行の記録（`run_info.txt` のコミット）が、リモートの同じ履歴を指すようにするためである。
+- **実験が動いている間は、その作業ディレクトリのコードを変えない。** ジョブは始まるたびにその時点のコード（`src/`、`scripts/`、`configs/`）を読む。bash は動いている最中のスクリプトも少しずつ読むので、動いているスクリプトの書き換えは特に避ける。文書（`docs/`、`logs/README.md`）の変更と、新しいファイルの追加は影響しない。実験中にコードを直すなら、`git worktree add` で別の作業ディレクトリを作って直す。
+- **起動する前にコミットする。** 起動時の記録は、コミットとコミットしていない差分を残す。コミットしていない変更が 0 件の状態で起動すれば、記録のコミットだけで再現できる。
+- **結果は git に入れない。** `rsync` で zeus03 の `logs/results-nn/` に集め、索引の `logs/README.md` は zeus03 だけで更新する。
+- 実験とレポートが終わったら、`exp/imagenet-r-run` を `scaling` に向けて PR にする。
 
 ## 付録 A. GELU と QuickGELU の調査の結果（2026-12-09）
 
