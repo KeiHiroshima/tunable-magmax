@@ -67,10 +67,17 @@ logs/
 
 | ディレクトリ | 中身 | 出どころ |
 |---|---|---|
-| `vision/.../full/`、`vision/.../lora-reuse/` | CIFAR-100（zeus01）、ImageNet-R（zeus03）の全手法 | ImageNet-R：R1〜R3（2026-12-11 完了。集計は `docs/imagenetr_qg_results.md`）。CIFAR-100：C1〜C3（zeus01 で実行済み。同期は手動） |
-| `vision/.../ablation_num_tasks/full/` | M を変えた実験（CIFAR-100-20） | C5（未実行） |
+| `vision/.../full/`、`vision/.../lora-reuse/` | CIFAR-100（zeus01）、ImageNet-R（zeus03）の全手法 | ImageNet-R：R1〜R3（2026-12-11 完了。集計は `docs/imagenetr_qg_results.md`）。CIFAR-100：C1〜C4（zeus01）。2026-12-12 に `logs/logs-zeus01.zip` から取り込んだ（下の記録） |
+| `vision/.../ablation_num_tasks/full/` | M を変えた実験（CIFAR-100-20） | C5（zeus01。2026-12-12 に取り込んだ） |
 | `vision/.../alpha_icpr/` | α の実験（ICPR 版。λ = 1.0、タスク順序 A・B・C） | `~/magmax-masked/logs/.../(merged)merging_masked_magmax/` からコピー（378 ファイル） |
 | `nlp/t5-base/LSB/`、`nlp/t5-base/LSB-lora-reuse/`、`nlp/t5-large/LSB-lora-reuse/` | NLP の 3 設定 | `logs/results/nlp/` からコピー（1,683・1,197・1,197 ファイル）。LoRA reuse の Rand Mix・Average は計画書の N1（2026-12-10 完了）の結果をチェックポイントの横からコピー（各 486 ファイル） |
+
+### 2026-12-12 zeus01 の CIFAR-100 の結果の取り込み
+
+- 元：`logs/logs-zeus01.zip`（zeus01 の `logs/results-nn/vision/` を固めたもの。同じ中身が `logs-zeus01/results-nn/vision/` と `logs-zeus01/vision/` の 2 か所に入っていた。差分がないことを確かめ、前者を使った）。
+- 先：`results-nn/vision/`。5,250 ファイルを追加した。既存のファイルの上書きはなかった（`rsync -n -i` で確認）。取り込んだ全ファイルが元と同じことを確かめた。
+- 中身：`full/CIFAR100-{5,20,50}/`（9 手法と Tunable MAGMAX の Cos・MMD）、`lora-reuse/CIFAR100-{5,20,50}/`（9 手法）、`ablation_num_tasks/full/CIFAR100-20/`（MAGMAX、Tunable MAGMAX の Label・OT。各 54）、`trial/{full,lora-reuse}/CIFAR100-5/`（試運転、468）。T=5・20 は 78、T=50 は 75 ファイルずつで、すべてそろっていた。
+- zip には実行の記録（zeus01 の `logs/runs/vision/`：`run_info.txt` のコミット、活性化関数、sha256 など）が入っていない。出典の記録のため、別に取り込む必要がある。
 
 ## 2026-11-25 ImageNet-R の準備の記録
 
