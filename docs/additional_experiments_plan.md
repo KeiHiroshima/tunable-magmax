@@ -10,7 +10,8 @@
   - zeus03 の準備（3.2 節の 1〜5）：済み。`zeroshot.pt`（sha256 `958a49bc…`）と `zeroshot_unpacked.pt`（`c46968df…`）が QuickGELU、`prepare_imagenetr` が `ready`
   - N1：完了（2026-12-09 16:26〜12-10 00:31、18 ジョブすべて成功）。結果を `logs/results-nn/nlp/` にコピー済み
   - zeus03 の試運転（ImageNetR-5、seed 3）：完了（2026-12-09 16:39〜22:03）。確認項目（3.5 節）をすべて満たした。全パラは ICPR 版より全手法で 1.5〜1.8 ポイント高い。マージは zeus01 の CIFAR-100 の見積もりの 1.5〜1.8 倍かかった
-  - R1〜R3：実行中（2026-12-10 08:06 から。`launch_chain.sh` で順に起動。GPU 0〜2）
+  - R1〜R3：完了（2026-12-10 08:06〜12-11 21:10、54 ジョブすべて成功）。ImageNet-R の全パラ・LoRA reuse × T = 5・20・50 の 9 手法がそろった。集計は [imagenetr_qg_results.md](imagenetr_qg_results.md)（CSV は `logs/summaries/vision/imagenetr_qg/`）
+  - zeus01（C1〜C5）：zeus01 で実行済み（2026-12-12 時点の報告）。結果の zeus03 への同期（3.7 節）は手動で行う
   - zeus01 用の実装（`setup_base_dir.sh`、`cifar_qg_trial.sh`）：済み。zeus01 では pull して 3.3・3.5 節のコマンドを実行するだけ
   - zeus01 の準備（3.3 節）、試運転、C1〜C5：未実行
 - 関連：[results-and-reruns.md](results-and-reruns.md)（論文の表と出典。案 B の背景）、[imagenetr_plan.md](imagenetr_plan.md)（ImageNet-R の元の計画。この計画で置き換える）、[logs/README.md](../logs/README.md)（結果の置き場所のルール）
