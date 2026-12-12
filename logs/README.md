@@ -77,7 +77,10 @@ logs/
 - 元：`logs/logs-zeus01.zip`（zeus01 の `logs/results-nn/vision/` を固めたもの。同じ中身が `logs-zeus01/results-nn/vision/` と `logs-zeus01/vision/` の 2 か所に入っていた。差分がないことを確かめ、前者を使った）。
 - 先：`results-nn/vision/`。5,250 ファイルを追加した。既存のファイルの上書きはなかった（`rsync -n -i` で確認）。取り込んだ全ファイルが元と同じことを確かめた。
 - 中身：`full/CIFAR100-{5,20,50}/`（9 手法と Tunable MAGMAX の Cos・MMD）、`lora-reuse/CIFAR100-{5,20,50}/`（9 手法）、`ablation_num_tasks/full/CIFAR100-20/`（MAGMAX、Tunable MAGMAX の Label・OT。各 54）、`trial/{full,lora-reuse}/CIFAR100-5/`（試運転、468）。T=5・20 は 78、T=50 は 75 ファイルずつで、すべてそろっていた。
-- zip には実行の記録（zeus01 の `logs/runs/vision/`：`run_info.txt` のコミット、活性化関数、sha256 など）が入っていない。出典の記録のため、別に取り込む必要がある。
+- 実行の記録（zeus01 の `logs/runs/vision/`）は、同日に `logs/runs-zeus01/vision/` として受け取り、`runs/vision/` に移した（128 ファイル。名前の重なりはなく、移した後も中身が同じことを確かめた）。`cifar_qg_trial/`、`cifar_qg_{main,ties,baselines,num_tasks,similarity}/`、`chain_cifar_qg_main.log`、`base_dir_zeus01.txt`。
+  - 6 つの実験とも起動時のコミットは `056acf5`（未コミットの変更 0 件）、`zeroshot.pt`・`zeroshot_unpacked.pt` は QuickGELU（sha256 `958a49bc…`・`c46968df…`。zeus03 と同じ）、全ジョブ成功。
+  - 全パラの学習は QuickGELU の `zeroshot.pt` から始まっている（ログの `Starting from the zero-shot model`）。QuickGELU の警告とエラーは 0 件。
+  - 期間：試運転 2026-12-10 08:35〜、C1 14:37〜12-11 03:42、C2 〜16:58、C3 〜18:20、C5 〜19:46、C4 〜12-12 01:40。
 
 ## 2026-11-25 ImageNet-R の準備の記録
 
