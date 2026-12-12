@@ -52,6 +52,7 @@ logs/
 - `summaries/nlp/summary.csv`：2026-10 の NLP の集計
 - `summaries/nlp/tunable_ties_lsb.csv`：2026-11 の NLP の Tunable TIES の集計
 - `summaries/vision/imagenetr_qg/{full,lora-reuse}_ImageNetR-{5,20,50}.csv`：2026-12-11 の ImageNet-R（QuickGELU、R1〜R3）の集計。表は `docs/imagenetr_qg_results.md`
+- `summaries/results-nn/`：再実験（`logs/results-nn/`）の全部の集計。`postprocessing/aggregate_results_nn.py` が作る。表は `docs/results_nn_tables.md`、生データ・コード・手順は `docs/results_nn_summary.md`
 
 ### 残っている課題
 
