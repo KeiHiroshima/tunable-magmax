@@ -14,6 +14,7 @@
   - zeus01（C1〜C5）：zeus01 で実行済み。結果を 2026-12-12 に `logs/logs-zeus01.zip` から `logs/results-nn/vision/` に取り込んだ（5,250 ファイル、全手法そろっている）。zeus01 の実行の記録も `logs/runs/vision/` に取り込んだ（全実験 `056acf5`、QuickGELU、全ジョブ成功。`logs/README.md` の記録）
   - zeus01 用の実装（`setup_base_dir.sh`、`cifar_qg_trial.sh`）：済み。zeus01 では pull して 3.3・3.5 節のコマンドを実行するだけ
   - zeus01 の準備（3.3 節）、試運転、C1〜C5：未実行
+  - C6・C7・R4（Cos・MMD をすべての画像の設定に広げる。ICPR 版の表 4 を全設定で作り、図 4 の OT を Cos に置き換えるため）：設定ファイルを追加し、dry run で計画を確かめた（2026-12-23、ブランチ `exp/similarity-variants`）。本番は未実行
 - 関連：[results-and-reruns.md](results-and-reruns.md)（論文の表と出典。案 B の背景）、[imagenetr_plan.md](imagenetr_plan.md)（ImageNet-R の元の計画。この計画で置き換える）、[logs/README.md](../logs/README.md)（結果の置き場所のルール）
 
 ---
@@ -244,9 +245,13 @@ export ft_log_prefix=DEFAULT_NAME
 | C4 | `cifar_qg_similarity` | `variants="full"`、`merge_only_variants="full"`、`merge_fns="masked_magmax_with_targetdata"`、`similarity_metrics="cosine_embedded mmd_embedded"`、`log_dir=logs/runs/vision/cifar_qg_similarity` | 9 | 約 22 | `full/` |
 | C5 | `cifar_qg_num_tasks` | `variants="full"`、`merge_only_variants="full"`、`n_splits_list=20`、`target_config=target_data_config_split20`、`merge_fns="magmax masked_magmax_with_targetdata"`、`similarity_metrics="labels ot_embedded"`、`results_prefix=ablation_num_tasks`、`log_dir=logs/runs/vision/cifar_qg_num_tasks` | 3 | 約 3 | `ablation_num_tasks/full/` |
 
+| C6 | `cifar_qg_similarity_ext` | `variants="full lora-reuse"`、`merge_only_variants="full lora-reuse"`、`merge_fns="masked_magmax_with_targetdata weighted_ties_with_targetdata"`、`similarity_metrics="cosine_embedded mmd_embedded"`。段階は 4 つ：lora_small（LoRA reuse、T=20・5）→ full_small（全パラ、T=20・5、Tunable TIES だけ、`heavy_jobs='full 20' heavy_workers=2`）→ lora_large（LoRA reuse、T=50、`gpu_ids=2`）→ full_large（全パラ、T=50、Tunable TIES だけ、`gpu_ids=2`）。`log_dir=logs/runs/vision/cifar_qg_similarity_ext` | 18 | 未計測 | `full/`、`lora-reuse/` |
+| C7 | `cifar_qg_num_tasks_cos` | C5 と同じで、`merge_fns="masked_magmax_with_targetdata"`、`similarity_metrics="cosine_embedded"`、`log_dir=logs/runs/vision/cifar_qg_num_tasks_cos` | 3 | 未計測 | `ablation_num_tasks/full/` |
+
 - C2〜C5 は C1 の全パラの学習が終わってから起動する（マージだけで、チェックポイントが欠けていると失敗する）。
 - C5 の結果は `ablation_num_tasks/` に分けて置く。M の実験だけの結果をまとめておくためである。なお、`target_data_config_split20.json` の target id は 201〜218 で、主の設定ファイル（1〜26）とは重ならない（計画の時点では「重なって飛ばされる」と書いていたが、誤りだった。2026-12-23 に訂正）。
 - C2〜C5 の dataset・n_splits_list・gpu 等で書いていないものは C1 と同じ。
+- C6 は、C4 で済んでいる全パラの Tunable MAGMAX（Cos・MMD）をマージし直さないように、全パラの段階では `merge_fns` を Tunable TIES だけにする（環境がすべて済んでいても、飛ばす前にタスクベクトルをすべて読み込むため）。T=50 の段階は、計画の時点（2026-12-23）で zeus01 で空いていた GPU 2 で動かす。
 
 #### zeus03：NLP と ImageNet-R
 
@@ -256,6 +261,8 @@ export ft_log_prefix=DEFAULT_NAME
 | R1 | `imagenetr_lora_reuse` | 共通部分、`dataset=ImageNetR`、`variants="full lora-reuse"`、`merge_only_variants=""`（両方学習する）、`n_splits_list="50 20 5"`、`merge_fns="finetune magmax masked_magmax_with_targetdata"`、`similarity_metrics="labels ot_embedded"`、`gpu_ids="0 1 2"`、`first_core=0`、`cores_per_worker=8`、`log_dir=logs/runs/vision/imagenetr_lora_reuse` | 18 | 約 36（学習 12、マージ 24） | `full/`、`lora-reuse/` |
 | R2 | `imagenetr_tunable_ties` | R1 と同じ資源・データ、`merge_only_variants="full lora-reuse"`、`merge_fns="ties weighted_ties_with_targetdata"`、段階は small（T=20・5、`heavy_jobs='full 20' heavy_workers=2`）と large（T=50、`gpu_ids=0`）、`log_dir=logs/runs/vision/imagenetr_tunable_ties` | 18 | 約 19 | 同上 |
 | R3 | `imagenetr_baselines` | R1 と同じ資源・データ、`variants="full lora-reuse"`、`merge_only_variants="full lora-reuse"`、`merge_fns="random_mix average"`、`log_dir=logs/runs/vision/imagenetr_baselines` | 18 | 約 4 | 同上 |
+
+| R4 | `imagenetr_similarity` | R2 と同じ資源・データ・段階、`merge_fns="masked_magmax_with_targetdata weighted_ties_with_targetdata"`、`similarity_metrics="cosine_embedded mmd_embedded"`、`log_dir=logs/runs/vision/imagenetr_similarity` | 18 | 未計測 | `full/`、`lora-reuse/` |
 
 - R2・R3 は R1 の学習が終わってから起動する。
 - GPU 0 の使用は 2026-12-10 に了承を得た。ジョブは、GPU に他のプロセスがいれば空くまで待つ。
@@ -290,6 +297,15 @@ export ft_log_prefix=DEFAULT_NAME
 |---|---|---|
 | zeus03 | N1（済み）→ 試運転（済み）→ R1 → R2 → R3 | `bash scripts/vision/launch_chain.sh imagenetr_lora_reuse imagenetr_tunable_ties imagenetr_baselines`（2026-12-10 08:06 に起動） |
 | zeus01 | 試運転 → C1 → C2 → C3 → C5 → C4（短いものを先に、長い C4 を最後に） | 試運転を確かめてから `bash scripts/vision/launch_chain.sh cifar_qg_main cifar_qg_ties cifar_qg_baselines cifar_qg_num_tasks cifar_qg_similarity` |
+
+C6・C7・R4（2026-12-23 に追加）：
+
+| マシン | 順番 | コマンド |
+|---|---|---|
+| zeus03 | R4 | `bash scripts/vision/launch_experiment.sh imagenetr_similarity` |
+| zeus01 | C7 → C6（短いものを先に） | pull してから `bash scripts/vision/launch_chain.sh cifar_qg_num_tasks_cos cifar_qg_similarity_ext` |
+
+起動前の確認：`dry_run=1` で計画だけを表示できる（段階のある実験は、段階ごとに設定を上書きして `dry_run=1 bash scripts/vision/run_parallel_experiment.sh`）。
 
 進み具合は `logs/runs/vision/chain_<最初の実験>.log`（どの実験が動いているか）と、各実験の `<log_dir>/runner.log`。終わったら `<log_dir>/status`（段階のある実験は `status.<段階>`）に `FAILED` がないことを確かめる。
 

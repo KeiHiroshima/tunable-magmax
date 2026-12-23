@@ -14,7 +14,8 @@
 |---|---|---|
 | CIFAR-100、全パラ（9 手法と Tunable MAGMAX の Cos・MMD） | `logs/results-nn/vision/ViT-B-16/sequential_finetuning/class_incremental/full/CIFAR100-{5,20,50}/taskseq_A/<手法>/` | zeus01 の C1〜C4（`logs/runs/vision/cifar_qg_{main,ties,baselines,similarity}/`） |
 | CIFAR-100、LoRA reuse（9 手法） | `.../class_incremental/lora-reuse/CIFAR100-{5,20,50}/taskseq_A/<手法>/` | zeus01 の C1〜C3 |
-| CIFAR-100-20、配備先のタスク数 M | `.../class_incremental/ablation_num_tasks/full/CIFAR100-20/taskseq_A/<手法>/` | zeus01 の C5（`logs/runs/vision/cifar_qg_num_tasks/`） |
+| CIFAR-100-20、配備先のタスク数 M | `.../class_incremental/ablation_num_tasks/full/CIFAR100-20/taskseq_A/<手法>/` | zeus01 の C5（`logs/runs/vision/cifar_qg_num_tasks/`）。Cos は C7（`cifar_qg_num_tasks_cos/`、未実行） |
+| Cos・MMD（CIFAR-100 の全パラの Tunable TIES と LoRA reuse、ImageNet-R のすべて） | 上と同じ `{full,lora-reuse}/.../<手法>/{cosine_embedded,mmd_embedded}/` | zeus01 の C6（`cifar_qg_similarity_ext/`）、zeus03 の R4（`imagenetr_similarity/`）。どちらも未実行 |
 | ImageNet-R、全パラ・LoRA reuse（9 手法） | `.../class_incremental/{full,lora-reuse}/ImageNetR-{5,20,50}/taskseq_A/<手法>/` | zeus03 の R1〜R3（`logs/runs/vision/imagenetr_{lora_reuse,tunable_ties,baselines}/`） |
 | α（ICPR 版の再掲） | `.../class_incremental/alpha_icpr/CIFAR100-{5,20,50}/taskseq_{A,B,C}/acc_*.csv` | ICPR 版（`~/magmax-masked`）からコピー |
 | NLP（LSB） | `logs/results-nn/nlp/{t5-base/{LSB,LSB-lora-reuse},t5-large/LSB-lora-reuse}/ft-pattern_<order>-epochs-1-seed:<s>/<手法>/` | t5-base 全パラ：2026-10 の実行。LoRA reuse：2026-11 の実行と N1（`logs/runs/nlp/lora_reuse_baselines/`） |
@@ -29,6 +30,7 @@
 | ファイル | 役割 |
 |---|---|
 | `postprocessing/aggregate_results_nn.py` | **入口**。下の 2 つを使って全部の表を作り、CSV と `docs/results_nn_tables.md` を書く。α の集計もここ（`alpha_table`） |
+| `postprocessing/plot_num_tasks_nn.py` | 図 4（精度と配備先のタスク数 M）。集計は `aggregate_results_nn.py` の `per_seed` と同じ |
 | `postprocessing/build_comparison_table.py` | 画像の表の集計（`build_comparison_table` 関数） |
 | `postprocessing/aggregate_nlp_logs.py` | NLP の表の集計 |
 | `postprocessing/results.py` | 結果の JSON のパスの組み立て（`vision_result_path`）、手法の表示名（`COMPETITOR_ALL_DICT`）、設定ファイルの読み込み |
@@ -47,6 +49,7 @@ uv run python postprocessing/aggregate_results_nn.py
 
 - `logs/summaries/results-nn/vision/main/{full,lora-reuse}_{CIFAR100,ImageNetR}-{5,20,50}.csv`（12 個）と `average_{full,lora-reuse}.csv`
 - `logs/summaries/results-nn/vision/similarity/CIFAR100-{5,20,50}.csv`、`average.csv`
+- `logs/summaries/results-nn/vision/similarity/{full,lora-reuse}_{CIFAR100,ImageNetR}_{magmax,ties}.csv`（ICPR 版の表 4 の形。8 個）
 - `logs/summaries/results-nn/vision/num_tasks/CIFAR100-20.csv`
 - `logs/summaries/results-nn/vision/alpha_icpr/first_last_task.csv`
 - `logs/summaries/results-nn/nlp/{t5-base_LSB,t5-base_LSB-lora-reuse,t5-large_LSB-lora-reuse}.csv` と `aggregate_nlp_logs.csv`（全セルの縦長の表）
@@ -63,6 +66,20 @@ uv run python postprocessing/aggregate_results_nn.py
 6. % に直し、小数 1 桁に丸める（`build_comparison_table` は小数 3 桁で丸めるので、100 倍すると小数 1 桁にちょうどなり、二重には丸めない）。
 
 λ = 0.5、seed は 3 / 4 / 5。
+
+- ICPR 版の表 4 の形の表（行は T、列は MAGMAX または TIES と、その提案手法の Cos・MMD・OT・Label）は、Average の列だけを示す。結果の JSON が 1 つでも欠けている手法（実験が終わっていない、または未実行）は「—」にする。C6・C7・R4 の結果が入れば、集計し直すだけで埋まる。
+- M の表と図には、Cos（C7）の結果がすべてそろってから Cos の行・線が加わる。
+
+### 3.1.1 図 4
+
+```bash
+uv run python postprocessing/plot_num_tasks_nn.py
+```
+
+- `logs/summaries/results-nn/vision/num_tasks/accuracy_vs_num_tasks_log_scale_cos.{pdf,png}`：MAGMAX、Tunable MAGMAX (Task)、Tunable MAGMAX (Cos)。論文の図 4 はこちら（OT を Cos に置き換えた）。Cos の結果がそろうまでは描かずに、理由を表示する
+- `.../accuracy_vs_num_tasks_log_scale_ot.{pdf,png}`：Cos の代わりに OT。参考
+- 描いた値は `accuracy_vs_num_tasks_plot_data_{cos,ot}.csv`（平均、標準偏差、seed 数）
+- 値は、M ごとに 3 環境を seed ごとに平均し、3 seed で平均したもの（3.1 と同じ）。凡例の「Task」は、ラベルから求める選好ベクトル（表の「Label」）
 
 ### 3.2 α の表
 

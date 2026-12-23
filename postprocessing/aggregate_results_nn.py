@@ -7,8 +7,9 @@ docs/additional_experiments_plan.md) into the paper's tables.
 Reads (all under logs/results-nn/):
     vision/ViT-B-16/sequential_finetuning/class_incremental/
         {full,lora-reuse}/{CIFAR100,ImageNetR}-{5,20,50}/taskseq_A/   main comparison
-        full/CIFAR100-{5,20,50}/taskseq_A/                            + Cos / MMD (similarity)
-        ablation_num_tasks/full/CIFAR100-20/taskseq_A/                M ablation
+        {full,lora-reuse}/{CIFAR100,ImageNetR}-{5,20,50}/taskseq_A/   + Cos / MMD (similarity;
+                                                                      "—" until a run is all in)
+        ablation_num_tasks/full/CIFAR100-20/taskseq_A/                M ablation (+ Cos once in)
         alpha_icpr/CIFAR100-{5,20,50}/taskseq_{A,B,C}/acc_*.csv        alpha (ICPR version)
     nlp/{t5-base/{LSB,LSB-lora-reuse},t5-large/LSB-lora-reuse}/       NLP
 
@@ -162,7 +163,9 @@ def nlp_tables() -> dict[str, pd.DataFrame]:
 
 
 # --- methods whose preference vector comes from feature distances -------------
-# Tunable MAGMAX / Tunable TIES with OT, and (CIFAR-100 full only) Cos and MMD:
+# Tunable MAGMAX / Tunable TIES with OT, Cos and MMD (Cos and MMD: CIFAR-100
+# full first, then every setting with the cifar_qg_similarity_ext and
+# imagenetr_similarity runs):
 # the preference vector is computed from the distance between the target data
 # and each task's training data in feature space, not from labels.
 
@@ -213,6 +216,62 @@ def diff(a: pd.Series, b: pd.Series) -> str:
     return f"{d.mean():+.1f} ± {d.std():.1f}"
 
 
+VARIANT_LABEL = {"full": "全パラ", "lora-reuse": "LoRA reuse"}
+SETTINGS = [(d, v, T) for d in ("CIFAR100", "ImageNetR") for v in ("full", "lora-reuse") for T in (5, 20, 50)]
+# Table 4 of the ICPR paper (table 7 of the NN version): the target-agnostic
+# merge, then the proposed merge with each preference vector, in the paper's
+# column order. One family per merge the preference vector weights.
+TABLE4_METRICS = ["cosine_embedded", "mmd_embedded", "ot_embedded", "labels"]
+TABLE4_FAMILIES = {"magmax": ("MAGMAX", TM, "T-MAGMAX"), "ties": ("TIES", TT, "T-TIES")}
+
+
+def has_results(results_db: Path, key: str, target_config: str = "target_data_config") -> bool:
+    """Whether every result JSON per_seed would read for `key` is there (an
+    experiment still running, or not run yet, leaves some out)."""
+    configs = [c for c in load_target_data_config(str(REPO_ROOT / "configs" / f"{target_config}.json"))
+               if c["num_task_to_be_fetched"] > 0]
+    path_fn = vision_result_path(str(results_db), LAMBDA)
+    return all(Path(path_fn(key, v["target_id"], s)).is_file()
+               for c in configs for v in c["variants"] for s in SEEDS)
+
+
+def similarity_table(dataset: str, variant: str, family: str) -> pd.DataFrame:
+    """Table 4's shape for one (dataset, variant): rows T = 5/20/50, columns
+    the baseline merge and its preference-weighted version with each metric;
+    the Average column as mean ± std (%) over seeds; "—" where a method's
+    results are not all there yet."""
+    base, fn, label = TABLE4_FAMILIES[family]
+    keys = {family: base, **{f"{fn}-{m}": f"{label} ({METRIC_LABEL[m]})" for m in TABLE4_METRICS}}
+    rows = []
+    for T in (5, 20, 50):
+        db = VISION / variant / f"{dataset}-{T}" / "taskseq_A"
+        row = {"T": T}
+        for key, name in keys.items():
+            if has_results(db, key):
+                avg = per_seed(db, [key])[key]["Average"]
+                row[name] = pct(avg.mean(), avg.std())
+            else:
+                row[name] = "—"
+        rows.append(row)
+    return pd.DataFrame(rows).set_index("T")
+
+
+def markdown_partial(table: pd.DataFrame) -> str:
+    """markdown() for a table whose cells may be "—" (not run yet): the best
+    mean of each row in bold, rows being T here."""
+    lines = ["| T | " + " | ".join(table.columns) + " |", "|" + "---|" * (len(table.columns) + 1)]
+    for t, row in table.iterrows():
+        means = [float(x.split("±")[0]) for x in row if x != "—"]
+        cells = []
+        for x in row:
+            if x != "—" and float(x.split("±")[0]) == max(means):
+                m, s = [y.strip() for y in x.split("±")]
+                x = f"**{m}** ± {s}"
+            cells.append(x)
+        lines.append(f"| {t} | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
 def target_task_weight(results_db: Path, metric: str) -> float:
     """Mean over environments and seeds of the preference weight Tunable MAGMAX
     put on the tasks the environment actually draws from (1 = all of it)."""
@@ -240,8 +299,7 @@ def feature_similarity_report() -> list[str]:
         "その設定で Average の列が最も高いもの。全タスク均等の環境（target 26）は含めない。",
         "",
     ]
-    settings = [(d, v, T) for d in ("CIFAR100", "ImageNetR") for v in ("full", "lora-reuse") for T in (5, 20, 50)]
-    vlabel = {"full": "全パラ", "lora-reuse": "LoRA reuse"}
+    settings, vlabel = SETTINGS, VARIANT_LABEL
     keys = BASELINES + [f"{TM}-labels", f"{TM}-ot_embedded", f"{TT}-ot_embedded"]
     seeds_of = {}
     for d, v, T in settings:
@@ -301,22 +359,29 @@ def feature_similarity_report() -> list[str]:
         table.to_csv(out_dir / f"per_ratio_vs_{'magmax' if ref else 'best'}.csv", index=False)
         doc += [f"## {sub} 混合比ごとの差（T-MAGMAX (OT) − {name}）\n", _plain_markdown(table), ""]
 
-    # 4. Cos and MMD (CIFAR-100 full)
+    # 4. Cos and MMD against OT and Label, wherever they have been run
     rows = []
-    sim_keys = ["magmax"] + [f"{TM}-{m}" for m in METRIC_LABEL]
-    for T in (5, 20, 50):
-        r = per_seed(VISION / "full" / f"CIFAR100-{T}" / "taskseq_A", BASELINES + sim_keys[1:])
-        best = max(BASELINES, key=lambda k: r[k]["Average"].mean())
-        row = {"設定": f"CIFAR100-{T} 全パラ", "MAGMAX": f"{100 * r['magmax']['Average'].mean():.1f}",
-               "既存手法の最良": f"{100 * r[best]['Average'].mean():.1f}（{COMPETITOR_ALL_DICT[best]}）"}
-        for m, label in METRIC_LABEL.items():
-            row[label] = f"{100 * r[f'{TM}-{m}']['Average'].mean():.1f}"
-        for m, label in METRIC_LABEL.items():
-            row[f"{label} − MAGMAX"] = diff(r[f"{TM}-{m}"]["Average"], r["magmax"]["Average"])
-        rows.append(row)
+    for d, v, T in settings:
+        db = VISION / v / f"{d}-{T}" / "taskseq_A"
+        for family, (base, fn, label) in TABLE4_FAMILIES.items():
+            keys = [f"{fn}-{m}" for m in METRIC_LABEL]
+            if not all(has_results(db, k) for k in keys):
+                continue
+            r = {**seeds_of[(d, v, T)], **per_seed(db, keys)}
+            best = max(BASELINES, key=lambda k: r[k]["Average"].mean())
+            row = {"設定": f"{d}-{T} {vlabel[v]}", "手法": label,
+                   "元のマージ": f"{100 * r[family]['Average'].mean():.1f}（{base}）",
+                   "既存手法の最良": f"{100 * r[best]['Average'].mean():.1f}（{COMPETITOR_ALL_DICT[best]}）"}
+            for m, name in METRIC_LABEL.items():
+                row[name] = f"{100 * r[f'{fn}-{m}']['Average'].mean():.1f}"
+            for m, name in METRIC_LABEL.items():
+                row[f"{name} − 元"] = diff(r[f"{fn}-{m}"]["Average"], r[family]["Average"])
+            rows.append(row)
     table = pd.DataFrame(rows)
     table.to_csv(out_dir / "similarity_metrics.csv", index=False)
-    doc += ["## 4. 距離の種類の比較（CIFAR-100、全パラ、T-MAGMAX の平均の列）\n", _plain_markdown(table), ""]
+    doc += ["## 4. 距離の種類の比較（平均の列。Label・OT・Cos・MMD がすべてそろった設定と手法だけ）\n",
+            "「元のマージ」は、選好ベクトルで重み付けする前のマージ（T-MAGMAX なら MAGMAX、T-TIES なら TIES）。"
+            "「− 元」はそれとの差。", "", _plain_markdown(table), ""]
 
     # 5. weight on the target's tasks
     rows = []
@@ -334,13 +399,19 @@ def feature_similarity_report() -> list[str]:
             _plain_markdown(table), ""]
 
     # 6. number of tasks M
-    r = per_seed(VISION / "ablation_num_tasks" / "full" / "CIFAR100-20" / "taskseq_A",
-                 ["magmax", f"{TM}-labels", f"{TM}-ot_embedded"], "target_data_config_split20")
+    m_db = VISION / "ablation_num_tasks" / "full" / "CIFAR100-20" / "taskseq_A"
+    metrics = ["labels", "ot_embedded"] + [m for m in ("cosine_embedded",)
+                                           if has_results(m_db, f"{TM}-{m}", "target_data_config_split20")]
+    r = per_seed(m_db, ["magmax"] + [f"{TM}-{m}" for m in metrics], "target_data_config_split20")
     cols = [c for c in r["magmax"].columns if c != "Average"]
+    pairs = [(m, "magmax") for m in metrics if m != "labels"] + [("labels", "magmax")]
+    pairs += [(m, "labels") for m in metrics if m != "labels"]
+    key = lambda m: m if m == "magmax" else f"{TM}-{m}"
+    name = lambda m: "MAGMAX" if m == "magmax" else METRIC_LABEL[m]
     table = pd.DataFrame([
-        {"比較": "OT − MAGMAX", **{f"M = {c.split('-task')[0]}": diff(r[f"{TM}-ot_embedded"][c], r["magmax"][c]) for c in cols}},
-        {"比較": "Label − MAGMAX", **{f"M = {c.split('-task')[0]}": diff(r[f"{TM}-labels"][c], r["magmax"][c]) for c in cols}},
-        {"比較": "OT − Label", **{f"M = {c.split('-task')[0]}": diff(r[f"{TM}-ot_embedded"][c], r[f"{TM}-labels"][c]) for c in cols}},
+        {"比較": f"{name(a)} − {name(b)}",
+         **{f"M = {c.split('-task')[0]}": diff(r[key(a)][c], r[key(b)][c]) for c in cols}}
+        for a, b in pairs
     ])
     table.to_csv(out_dir / "num_tasks.csv", index=False)
     doc += ["## 6. 配備先のタスク数 M（CIFAR-100-20、全パラ、差）\n", _plain_markdown(table), ""]
@@ -398,9 +469,23 @@ def main():
     table.to_csv(OUT / "vision" / "similarity" / "average.csv")
     doc += ["### 平均の列\n", markdown(table), ""]
 
+    doc += ["### 全設定（ICPR 版の表 4 の形）\n",
+            "行は T、列は既存のマージと、それを選好ベクトルで重み付けした提案手法（Cos・MMD・OT・Label）。"
+            "値は平均の列（target 26 を除く全環境の平均）の、seed 3〜5 の平均 ± 標準偏差（%）。"
+            "太字は各行の最大値。「—」は結果がまだそろっていないもの。", ""]
+    for family, (base, _, label) in TABLE4_FAMILIES.items():
+        for dataset in ("CIFAR100", "ImageNetR"):
+            for variant, vlabel in VARIANT_LABEL.items():
+                table = similarity_table(dataset, variant, family)
+                table.to_csv(OUT / "vision" / "similarity" / f"{variant}_{dataset}_{family}.csv")
+                doc += [f"#### {dataset}（{vlabel}）：{base} と {label}\n", markdown_partial(table), ""]
+
     doc.append("## 4. 配備先のタスク数 M（CIFAR-100-20、全パラ。図 4）\n")
-    table = vision_table(VISION / "ablation_num_tasks" / "full" / "CIFAR100-20" / "taskseq_A",
-                         NUM_TASKS, "target_data_config_split20")
+    m_db = VISION / "ablation_num_tasks" / "full" / "CIFAR100-20" / "taskseq_A"
+    # Cos (cifar_qg_num_tasks_cos) joins once all of its results are in.
+    cos = f"{TM}-cosine_embedded"
+    table = vision_table(m_db, NUM_TASKS + ([cos] if has_results(m_db, cos, "target_data_config_split20") else []),
+                         "target_data_config_split20")
     table = table.drop(columns=["Average"]).rename(columns=lambda c: f"M = {c.split('-task')[0]}")
     path = OUT / "vision" / "num_tasks" / "CIFAR100-20.csv"
     path.parent.mkdir(parents=True, exist_ok=True)
