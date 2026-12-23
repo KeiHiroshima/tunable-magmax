@@ -57,8 +57,8 @@ uv run python postprocessing/aggregate_results_nn.py
 2. 混合比（設定ファイルの 1 項目）ごとに、その variant（5 つ。M の実験は 3 つ）の値を seed ごとに平均する。
 3. 「Average」は、seed ごとに混合比の列を平均したもの。
 4. 各列について、3 seed の平均 ± 標準偏差（不偏）を取る。
-6. % に直し、小数 1 桁に丸める（`build_comparison_table` は小数 3 桁で丸めるので、100 倍すると小数 1 桁にちょうどなり、二重には丸めない）。
 5. 全タスク均等の環境（target 26。T=50 にはない）は含めない。
+6. % に直し、小数 1 桁に丸める（`build_comparison_table` は小数 3 桁で丸めるので、100 倍すると小数 1 桁にちょうどなり、二重には丸めない）。
 
 λ = 0.5、seed は 3 / 4 / 5。
 
