@@ -40,6 +40,8 @@ rsync -a --include='*/' --include='*.json' --exclude='*' --prune-empty-dirs \
 
 **注意**：スクリプトは、見つかった各 run について、すべての手法（finetune, random_mix, average, ties, magmax, masked_magmax_with_targetdata, weighted_ties_with_targetdata。`--methods` で絞れる）の、すべての target id の JSON を読む。途中までしか終わっていない run が1つでもあると、`FileNotFoundError` で止まる。その場合は、その run のディレクトリを `logs/results/nlp/` から外してから実行する。
 
+論文（Neural Networks 版）のための再実験の結果は `logs/results-nn/nlp/` にある。その集計は `postprocessing/aggregate_results_nn.py` がこのスクリプトを `--root logs/results-nn/nlp` で呼んで行う（[results_nn_summary.md](results_nn_summary.md)）。
+
 ## 2. 集計を実行する
 
 ```bash

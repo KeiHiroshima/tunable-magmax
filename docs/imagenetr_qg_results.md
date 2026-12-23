@@ -14,7 +14,7 @@
 | seed | 3 / 4 / 5 |
 | 実行 | zeus03。R1（`imagenetr_lora_reuse`、コミット `215b4dc`）2026-12-10 08:06〜12-11 00:08、R2（`imagenetr_tunable_ties`、`056acf5`）〜19:03、R3（`imagenetr_baselines`、`056acf5`）〜21:10。54 ジョブすべて成功。起動時の未コミットの変更は 0 件。`215b4dc` と `056acf5` の差は、実験が読まないファイル（新しいスクリプトと文書）だけ |
 | 結果の JSON | `logs/results-nn/vision/ViT-B-16/sequential_finetuning/class_incremental/{full,lora-reuse}/ImageNetR-{5,20,50}/taskseq_A/`（`logs/` は git の管理外） |
-| 集計 | `postprocessing/build_comparison_table.py --backend vision`。各列は、seed ごとに 5 variant を平均してから、3 seed の平均 ± 標準偏差を取った。「Average」は seed ごとに 5 列を平均してから同じように集計した。CSV は `logs/summaries/results-nn/vision/main/{full,lora-reuse}_ImageNetR-{5,20,50}.csv`（`postprocessing/aggregate_results_nn.py` が作る） |
+| 集計 | `postprocessing/aggregate_results_nn.py`（中で `postprocessing/build_comparison_table.py` の集計を使う）。各列は、seed ごとに 5 variant を平均してから、3 seed の平均 ± 標準偏差を取り、% に直して小数 1 桁に丸めた。「Average」は seed ごとに 5 列を平均してから同じように集計した。CSV は `logs/summaries/results-nn/vision/main/{full,lora-reuse}_ImageNetR-{5,20,50}.csv`（`postprocessing/aggregate_results_nn.py` が作る） |
 
 値は精度（%）。有効数字 3 桁（小数 1 桁）で、標準偏差も同じ桁まで示す。太字は各列の最大値。全データセット・全実験の表は [results_nn_tables.md](results_nn_tables.md)。
 

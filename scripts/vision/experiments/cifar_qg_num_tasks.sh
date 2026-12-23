@@ -1,9 +1,9 @@
 # C5 of docs/additional_experiments_plan.md (zeus01): the number of tasks M a
 # target environment mixes (figure 4), on CIFAR-100-20 full fine-tuning with
 # configs/target_data_config_split20.json (M = 1, 2, 3, 5, 10, 20). Its
-# results go under ablation_num_tasks/: result files are named by target id
-# alone, so in full/ they would collide with the main config's targets 1-18
-# and be skipped. Merge only. Launch after C1.
+# results go under ablation_num_tasks/, to keep the M runs apart (that
+# config's target ids are 201-218, so they would not collide with the main
+# config's 1-26 in full/ either). Merge only. Launch after C1.
 # Sourced by scripts/vision/launch_experiment.sh.
 
 export MAGMAX_BASE_DIR=/mnt/ssd/KeiHiroshima/tunable_magmax_qg
