@@ -3,6 +3,7 @@
 [additional_experiments_plan.md](additional_experiments_plan.md) の実験結果（すべて QuickGELU の CLIP、または T5）を集計した。
 
 - **表**：[results_nn_tables.md](results_nn_tables.md)（`postprocessing/aggregate_results_nn.py` が生成する。手で編集しない）
+- **特徴量の距離から選好ベクトルを求める手法（OT・Cos・MMD）の分析**：表は [results_nn_feature_similarity_tables.md](results_nn_feature_similarity_tables.md)（同じスクリプトが生成）、まとめは [results_nn_feature_similarity.md](results_nn_feature_similarity.md)
 - 作成：2026-12-12。2026-12-23 に、表記をすべて %・有効数字 3 桁に統一した（ブランチ `results/nn-summary`）
 
 ## 1. 生データ
@@ -49,7 +50,8 @@ uv run python postprocessing/aggregate_results_nn.py
 - `logs/summaries/results-nn/vision/num_tasks/CIFAR100-20.csv`
 - `logs/summaries/results-nn/vision/alpha_icpr/first_last_task.csv`
 - `logs/summaries/results-nn/nlp/{t5-base_LSB,t5-base_LSB-lora-reuse,t5-large_LSB-lora-reuse}.csv` と `aggregate_nlp_logs.csv`（全セルの縦長の表）
-- `docs/results_nn_tables.md`
+- `logs/summaries/results-nn/vision/feature_similarity/{average,win_rates,per_ratio_vs_magmax,per_ratio_vs_best,similarity_metrics,target_task_weight,num_tasks}.csv`
+- `docs/results_nn_tables.md`、`docs/results_nn_feature_similarity_tables.md`
 
 ### 3.1 画像の表（主な比較、類似度、M）
 
@@ -66,7 +68,14 @@ uv run python postprocessing/aggregate_results_nn.py
 
 各 `acc_*.csv` の最後の行（全タスクを学習した後にマージしたモデルの、タスクごとの精度）から、最初のタスク（`task_1`）と最後のタスク（`task_T`）の値を取り、3 seed の平均 ± 標準偏差を取る。T・タスク順序・α（と finetune）ごと。
 
-### 3.3 NLP の表
+### 3.3 特徴量の距離を使う手法の分析の表
+
+- 差（「OT − MAGMAX」など）は、3.1 の手順で seed ごとに求めた値（丸める前）の差を、3 seed で平均 ± 標準偏差したもの。
+- 「既存手法の最良」は、ターゲットのデータを使わない 5 手法のうち、その設定で Average の列の平均が最も高いもの。
+- 環境ごとの勝ち数は、target 1〜25 × seed 3〜5 の 75 ケースで、`overall_accuracy` が相手より高かった数。
+- 選好ベクトルの質は、Tunable MAGMAX の JSON の `weights_each_task` のうち、`target_dataset_info.task_idx_selected` のタスクの重みの割合を、環境 × seed で平均したもの。
+
+### 3.4 NLP の表
 
 `aggregate_nlp_logs.py --root logs/results-nn/nlp --methods finetune,random_mix,average,ties,magmax,masked_magmax_with_targetdata,weighted_ties_with_targetdata --scopes LSB,LSB-lora-reuse` を呼ぶ。seed ごとに、列（混合比）の target と 3 つの Order を平均してから、3 seed の平均 ± 標準偏差を取る。表は Order 4〜6 をまとめたもの（`order == "all"`）。
 
