@@ -12,7 +12,7 @@ Reads (all under logs/results-nn/):
         alpha_icpr/CIFAR100-{5,20,50}/taskseq_{A,B,C}/acc_*.csv        alpha (ICPR version)
     nlp/{t5-base/{LSB,LSB-lora-reuse},t5-large/LSB-lora-reuse}/       NLP
 
-Writes:
+Writes (every accuracy in %, three significant figures: 0.848 -> 84.8):
     logs/summaries/results-nn/   one CSV per table (logs/ is not tracked)
     docs/results_nn_tables.md    every table, in Markdown (tracked)
 
@@ -64,14 +64,31 @@ NLP_SETTINGS = [("t5-base", "LSB", "t5-base 全パラ"), ("t5-base", "LSB-lora-r
                 ("t5-large", "LSB-lora-reuse", "t5-large LoRA reuse")]
 
 
+def pct(mean: float, std: float) -> str:
+    """Accuracy as a percentage with three significant figures (0.848 -> 84.8),
+    the std to the same decimal place."""
+    return f"{100 * mean:.1f} ± {100 * std:.1f}"
+
+
+def to_pct(table: pd.DataFrame) -> pd.DataFrame:
+    """build_comparison_table's "0.848 ± 0.002" cells as "84.8 ± 0.2". Its
+    three decimals are exactly one decimal in %, so nothing is rounded twice."""
+
+    def cell(text: str) -> str:
+        mean, std = (float(x) for x in text.split("±"))
+        return pct(mean, std)
+
+    return table.map(cell)
+
+
 def vision_table(results_db: Path, competitors: list[str], target_config: str) -> pd.DataFrame:
     configs = load_target_data_config(str(REPO_ROOT / "configs" / f"{target_config}.json"))
-    return build_comparison_table(
+    return to_pct(build_comparison_table(
         vision_result_path(str(results_db), LAMBDA),
         {k: COMPETITOR_ALL_DICT[k] for k in competitors},
         configs,
         SEEDS,
-    )
+    ))
 
 
 def markdown(table: pd.DataFrame, columns=None) -> str:
@@ -109,8 +126,8 @@ def alpha_table() -> pd.DataFrame:
                     last.append(float(final[T - 1]))
                 rows.append({
                     "T": T, "task_order": seq, "method": name,
-                    "first_task": f"{st.mean(first):.3f} ± {st.stdev(first):.3f}",
-                    "last_task": f"{st.mean(last):.3f} ± {st.stdev(last):.3f}",
+                    "first_task": pct(st.mean(first), st.stdev(first)),
+                    "last_task": pct(st.mean(last), st.stdev(last)),
                 })
     return pd.DataFrame(rows)
 
@@ -130,7 +147,7 @@ def nlp_tables() -> dict[str, pd.DataFrame]:
     tables = {}
     for model, scope, label in NLP_SETTINGS:
         part = long[(long["model"] == model) & (long["setting"] == scope)]
-        cell = part.assign(v=[f"{100 * m:.2f} ± {100 * s:.2f}" for m, s in zip(part["mean"], part["std"])])
+        cell = part.assign(v=[pct(m, s) for m, s in zip(part["mean"], part["std"])])
         table = cell.pivot(index="method", columns="column", values="v")
         order = [COMPETITOR_ALL_DICT[m] for m in NLP_METHODS]
         cols = [c for c in table.columns if c != "Average"] + ["Average"]
@@ -146,7 +163,8 @@ def main():
         "`postprocessing/aggregate_results_nn.py` が `logs/results-nn/` から生成した。手で編集しない。"
         "集計の方法、生データの場所、手順は [results_nn_summary.md](results_nn_summary.md)。",
         "",
-        "画像は精度（0〜1）、NLP は精度（%）。いずれも seed 3〜5 の平均 ± 標準偏差。太字は各列の最大値。",
+        "値はすべて精度（%）。有効数字 3 桁（小数 1 桁）で、標準偏差も同じ桁まで示す。seed 3〜5 の平均 ± 標準偏差。"
+        "太字は各列の最大値（表示している値で比べたもの）。",
         "",
     ]
 

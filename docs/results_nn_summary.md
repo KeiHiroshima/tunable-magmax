@@ -3,7 +3,7 @@
 [additional_experiments_plan.md](additional_experiments_plan.md) の実験結果（すべて QuickGELU の CLIP、または T5）を集計した。
 
 - **表**：[results_nn_tables.md](results_nn_tables.md)（`postprocessing/aggregate_results_nn.py` が生成する。手で編集しない）
-- 作成：2026-12-12（集計時のコミットはこの文書を含むコミット）
+- 作成：2026-12-12。2026-12-23 に、表記をすべて %・有効数字 3 桁に統一した（ブランチ `results/nn-summary`）
 
 ## 1. 生データ
 
@@ -57,6 +57,7 @@ uv run python postprocessing/aggregate_results_nn.py
 2. 混合比（設定ファイルの 1 項目）ごとに、その variant（5 つ。M の実験は 3 つ）の値を seed ごとに平均する。
 3. 「Average」は、seed ごとに混合比の列を平均したもの。
 4. 各列について、3 seed の平均 ± 標準偏差（不偏）を取る。
+6. % に直し、小数 1 桁に丸める（`build_comparison_table` は小数 3 桁で丸めるので、100 倍すると小数 1 桁にちょうどなり、二重には丸めない）。
 5. 全タスク均等の環境（target 26。T=50 にはない）は含めない。
 
 λ = 0.5、seed は 3 / 4 / 5。
@@ -71,7 +72,7 @@ uv run python postprocessing/aggregate_results_nn.py
 
 ## 4. 注意
 
-- 画像は精度（0〜1）、NLP は精度（%）で表している。
+- 値はすべて精度（%）で、有効数字 3 桁（小数 1 桁。例：0.848 → 84.8）。標準偏差も同じ桁まで示す。表の太字は、表示している値で比べた各列の最大値。
 - 評価は学習用の前処理（ランダムな切り抜きを含む）を使うので、同じモデルでも評価のたびにわずかに揺れる（計画書の決定 D6）。
 - α の表は ICPR 版の結果（λ = 1.0、ウォームアップは 500 step 固定）で、ほかの表とはコードと設定が違う（計画書の決定 D4）。
 - NLP の t5-base 全パラの Rand Mix・Average は 2026-10-11〜12 の実行で、NLP の Average の不具合（タスク数で割っていなかった）の修正（`99b4dc9`、2026-09-17）の後のコードによる。
