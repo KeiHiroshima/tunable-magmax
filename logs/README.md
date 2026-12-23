@@ -10,6 +10,7 @@ logs/
 ├── results/      評価結果の JSON。集計スクリプトの入力
 │   ├── vision/ViT-B-16/sequential_finetuning/class_incremental/<学習の方式>/<dataset>-<T>/taskseq_<順序>/<merge_fn>/
 │   └── nlp/<model>/<設定>/ft-pattern_<order>-epochs-<e>-seed:<s>/<merge_fn>/
+├── results-nn/   論文（Neural Networks 版）のための結果。構成は results/ と同じ（docs/additional_experiments_plan.md）
 ├── runs/         実行の記録（run ごとのログ、run_info.txt、実行時のコードの差分、標準出力）
 │   ├── vision/<実験名>/
 │   └── nlp/<実験名>/
@@ -44,11 +45,14 @@ logs/
 | 2026-11 | vision の Tunable TIES | [vision_tunable_ties_report.md](../docs/vision_tunable_ties_report.md) | `results/vision/.../{full,lora-reuse}/` の `ties`、`weighted_ties_with_targetdata` | `runs/vision/tunable_ties/` | zeus01 |
 | 2026-10 | NLP の StdCL / LSB（6 手法） | [nlp_results_report.md](../docs/nlp_results_report.md)、[nlp_lsb_report.md](../docs/nlp_lsb_report.md) | `results/nlp/t5-base/{StdCL,LSB}/`、`results/nlp/t5-large/{StdCL-lora,LSB-lora}/` | `runs/nlp/sweep/`、`runs/nlp/stdout/` | 記録なし（t5-base の LoRA だけ別のマシン） |
 | 2026-11 | NLP の Tunable TIES（LSB） | [nlp_tunable_ties_report.md](../docs/nlp_tunable_ties_report.md) | `results/nlp/*/LSB*/` の `weighted_ties_with_targetdata`、`results/nlp/*/LSB-lora-reuse/` | `runs/nlp/tunable_ties/` | zeus03 |
+| 2025-12〜2026-01 | ImageNet-R の論文の結果（旧コード `~/magmax-masked`、`MAGMAX_BASE_DIR=/mnt/ssd/KeiHiroshima/magmax_offline`） | [imagenetr_plan.md](../docs/imagenetr_plan.md) | `legacy/vision/.../merging_target_data/ImageNetR-{5,20,50}/`（評価結果）、`legacy/vision/.../merging/ImageNetR-{5,20,50}/`（`acc`・`bwt` の CSV と図）。Tunable TIES 以外の全手法を、今の名前で `results/vision/.../full/ImageNetR-{5,20,50}/taskseq_A/` にもコピーした | — | zeus03 |
 
 集計の CSV：
 
 - `summaries/nlp/summary.csv`：2026-10 の NLP の集計
 - `summaries/nlp/tunable_ties_lsb.csv`：2026-11 の NLP の Tunable TIES の集計
+- `summaries/vision/imagenetr_qg/{full,lora-reuse}_ImageNetR-{5,20,50}.csv`：2026-12-11 に作った ImageNet-R（R1〜R3）の集計の古い版（0〜1 の表記）。`summaries/results-nn/` に置き換わったので使わない
+- `summaries/results-nn/`：再実験（`logs/results-nn/`）の全部の集計。`postprocessing/aggregate_results_nn.py` が作る。表は `docs/results_nn_tables.md`、生データ・コード・手順は `docs/results_nn_summary.md`
 
 ### 残っている課題
 
@@ -57,6 +61,40 @@ logs/
 ### このマシン（zeus03）にないデータ
 
 - **t5-base の LSB-lora**（[nlp_lsb_report.md](../docs/nlp_lsb_report.md) の t5-base LoRA）：別のマシンで実行した。結果は `results/nlp/t5-base/LSB-lora/` に入るはずだが、まだコピーしていない。
+
+## logs/results-nn/（論文 Neural Networks 版のための結果。2026-12-09〜）
+
+論文に載せる性能比較を、すべて QuickGELU の CLIP でやり直した結果を置く（[docs/additional_experiments_plan.md](../docs/additional_experiments_plan.md)）。`logs/results/` の結果は、構造（GELU と QuickGELU）が揃っていないものを含むので、論文には使わない。
+
+| ディレクトリ | 中身 | 出どころ |
+|---|---|---|
+| `vision/.../full/`、`vision/.../lora-reuse/` | CIFAR-100（zeus01）、ImageNet-R（zeus03）の全手法 | ImageNet-R：R1〜R3（2026-12-11 完了。集計は `docs/imagenetr_qg_results.md`）。CIFAR-100：C1〜C4（zeus01）。2026-12-12 に `logs/logs-zeus01.zip` から取り込んだ（下の記録） |
+| `vision/.../ablation_num_tasks/full/` | M を変えた実験（CIFAR-100-20） | C5（zeus01。2026-12-12 に取り込んだ） |
+| `vision/.../alpha_icpr/` | α の実験（ICPR 版。λ = 1.0、タスク順序 A・B・C） | `~/magmax-masked/logs/.../(merged)merging_masked_magmax/` からコピー（378 ファイル） |
+| `nlp/t5-base/LSB/`、`nlp/t5-base/LSB-lora-reuse/`、`nlp/t5-large/LSB-lora-reuse/` | NLP の 3 設定 | `logs/results/nlp/` からコピー（1,683・1,197・1,197 ファイル）。LoRA reuse の Rand Mix・Average は計画書の N1（2026-12-10 完了）の結果をチェックポイントの横からコピー（各 486 ファイル） |
+
+### 2026-12-12 zeus01 の CIFAR-100 の結果の取り込み
+
+- 元：`logs/logs-zeus01.zip`（zeus01 の `logs/results-nn/vision/` を固めたもの。同じ中身が `logs-zeus01/results-nn/vision/` と `logs-zeus01/vision/` の 2 か所に入っていた。差分がないことを確かめ、前者を使った）。
+- 先：`results-nn/vision/`。5,250 ファイルを追加した。既存のファイルの上書きはなかった（`rsync -n -i` で確認）。取り込んだ全ファイルが元と同じことを確かめた。
+- 中身：`full/CIFAR100-{5,20,50}/`（9 手法と Tunable MAGMAX の Cos・MMD）、`lora-reuse/CIFAR100-{5,20,50}/`（9 手法）、`ablation_num_tasks/full/CIFAR100-20/`（MAGMAX、Tunable MAGMAX の Label・OT。各 54）、`trial/{full,lora-reuse}/CIFAR100-5/`（試運転、468）。T=5・20 は 78、T=50 は 75 ファイルずつで、すべてそろっていた。
+- 実行の記録（zeus01 の `logs/runs/vision/`）は、同日に `logs/runs-zeus01/vision/` として受け取り、`runs/vision/` に移した（128 ファイル。名前の重なりはなく、移した後も中身が同じことを確かめた）。`cifar_qg_trial/`、`cifar_qg_{main,ties,baselines,num_tasks,similarity}/`、`chain_cifar_qg_main.log`、`base_dir_zeus01.txt`。
+  - 6 つの実験とも起動時のコミットは `056acf5`（未コミットの変更 0 件）、`zeroshot.pt`・`zeroshot_unpacked.pt` は QuickGELU（sha256 `958a49bc…`・`c46968df…`。zeus03 と同じ）、全ジョブ成功。
+  - 全パラの学習は QuickGELU の `zeroshot.pt` から始まっている（ログの `Starting from the zero-shot model`）。QuickGELU の警告とエラーは 0 件。
+  - 期間：試運転 2026-12-10 08:35〜、C1 14:37〜12-11 03:42、C2 〜16:58、C3 〜18:20、C5 〜19:46、C4 〜12-12 01:40。
+
+## 2026-11-25 ImageNet-R の準備の記録
+
+[docs/imagenetr_plan.md](../docs/imagenetr_plan.md) §2 の整備のうち、`logs/` に関わるもの。元のファイルは変えていない。
+
+- **論文の ImageNet-R の結果をコピーした**（元：`~/magmax-masked/logs/ViT-B-16/sequential_finetuning/class_incremental/`）。
+  - `merging_target_data/ImageNetR-{5,20,50}/` と `merging/ImageNetR-{5,20,50}/` を、同じ名前で `legacy/vision/.../` に置いた（計 2,752 ファイル。中身が元と同じことを確かめた）。
+  - full は、Tunable TIES 以外の全手法で論文の結果を使う（計画書 §1）。そこで、`results/vision/.../full/ImageNetR-{T}/taskseq_A/` にも置いた（2,079 ファイル）。
+    - 旧コードの名前を今の名前に変えた：`merge_max_abs` → `magmax`、`merge_max_abs_masked_with_targetdata` → `masked_magmax_with_targetdata`、`merge_rnd_mix` → `random_mix`、`sum` → `average`（`finetune` と `ties` は同じ）。ファイル名の先頭も同じように変えた（例：`sum_lambda0.5_target10_seed3.json` → `average_lambda0.5_target10_seed3.json`）。中身は変えていないので、JSON の `merging_function` は旧い名前（`sum` など）のまま。
+    - 旧コードは、ターゲット環境に混ぜるタスクを手法ごとに違う乱数で選んでいた。同じ target id でも、手法によって、また今のコードで評価する Tunable TIES とも、環境が完全には同じでない。結論に影響しないと判断して流用した（2026-11-25）。
+    - 旧コードの average も、マージしたベクトルをタスク数で割っている（`~/magmax-masked/src/eval.py`）。今の average と同じ計算である。random_mix は、旧コードでは環境ごとに混合を決めていた。
+  - `select_one_task_vector` は、今のコードに同じ手法がないので `legacy/` にだけある。
+- **full のチェックポイント**（`logs/` の外）：`/mnt/ssd/KeiHiroshima/tunable_magmax/checkpoints/ViT-B-16/sequential_finetuning/class_incremental/ImageNetR-{5,20,50}/ft-pattern_A-epochs-10-seed:{3,4,5}/finetuned_*.pt` は、`/mnt/ssd/KeiHiroshima/magmax_offline/...` の同じ名前のファイルへのシンボリックリンク（225 個）。`magmax_offline` を消すと使えなくなる。
 
 ## 2026-11-24 の整理の記録
 

@@ -37,14 +37,16 @@ import pandas as pd
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # for `import results`
 
-from results import (  # noqa: E402
+from results import (
     COMPETITOR_ALL_DICT,
     load_overall_accuracy,
     load_target_data_config,
     with_merge_space,
 )
 
-RUN_DIR = re.compile(r"ft-pattern_(?P<order>\w+)-epochs-(?P<epochs>\d+)-seed:(?P<seed>\d+)")
+RUN_DIR = re.compile(
+    r"ft-pattern_(?P<order>\w+)-epochs-(?P<epochs>\d+)-seed:(?P<seed>\d+)"
+)
 # StdCL/LSB's proposed method has no "-<similarity_metric>" variants.
 NLP_COMPETITORS = {k: v for k, v in COMPETITOR_ALL_DICT.items() if "-" not in k}
 ALL_TASKS = "All tasks"
@@ -56,16 +58,30 @@ def _competitors(args) -> dict[str, str]:
         keys = args.methods.split(",")
         unknown = [k for k in keys if k not in NLP_COMPETITORS]
         if unknown:
-            raise SystemExit(f"unknown --methods {unknown}; choose from {list(NLP_COMPETITORS)}")
+            raise SystemExit(
+                f"unknown --methods {unknown}; choose from {list(NLP_COMPETITORS)}"
+            )
         competitors = {k: NLP_COMPETITORS[k] for k in keys}
     return with_merge_space(competitors, args.merge_space)
 
 
 def _parse_args():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--root", default=str(REPO_ROOT / "logs" / "results" / "nlp"), help="the copied results tree")
-    p.add_argument("--target_config", default="target_data_config_lsb", help="configs/<name>.json")
-    p.add_argument("--include_all_tasks", action="store_true", help="also report the all-tasks environment")
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    p.add_argument(
+        "--root",
+        default=str(REPO_ROOT / "logs" / "results" / "nlp"),
+        help="the copied results tree",
+    )
+    p.add_argument(
+        "--target_config", default="target_data_config_lsb", help="configs/<name>.json"
+    )
+    p.add_argument(
+        "--include_all_tasks",
+        action="store_true",
+        help="also report the all-tasks environment",
+    )
     p.add_argument(
         "--merge_space",
         default="full",
@@ -81,12 +97,19 @@ def _parse_args():
         "--scopes",
         help="comma-separated settings to report, e.g. LSB,LSB-lora,LSB-lora-reuse (default: every one found)",
     )
-    p.add_argument("--digits", type=int, default=2, help="decimal places, accuracies in %%")
-    p.add_argument("--out", help="save every cell as a long-form CSV (setting, order, method, column, mean, std, n_seeds)")
+    p.add_argument(
+        "--digits", type=int, default=2, help="decimal places, accuracies in %%"
+    )
+    p.add_argument(
+        "--out",
+        help="save every cell as a long-form CSV (setting, order, method, column, mean, std, n_seeds)",
+    )
     return p.parse_args()
 
 
-def discover_runs(root: Path) -> dict[tuple[str, str], dict[str, list[tuple[int, int]]]]:
+def discover_runs(
+    root: Path,
+) -> dict[tuple[str, str], dict[str, list[tuple[int, int]]]]:
     """{(model, scope): {order: [(epochs, seed), ...]}} for every run directory under root."""
     runs: dict = defaultdict(lambda: defaultdict(list))
     for run_dir in sorted(root.glob("*/*/ft-pattern_*")):
@@ -102,7 +125,9 @@ def logs_result_path(root: Path, model: str, scope: str, order: str, epochs: int
     """A results.ResultPath over the copied tree (no checkpoints/.../sequential_finetuning prefix)."""
 
     def _path(key: str, target_id: int, seed: int) -> str:
-        run_dir = root / model / scope / f"ft-pattern_{order}-epochs-{epochs}-seed:{seed}"
+        run_dir = (
+            root / model / scope / f"ft-pattern_{order}-epochs-{epochs}-seed:{seed}"
+        )
         return str(run_dir / key / f"target{target_id}_seed{seed}.json")
 
     return _path
@@ -127,7 +152,11 @@ def per_seed_accuracy(long_df: pd.DataFrame, columns, competitors) -> pd.DataFra
     target ids (and over orders, if long_df holds several), plus "Average"."""
     col_of = {tid: name for name, _, tids in columns for tid in tids}
     df = long_df.assign(column=long_df["target_id"].map(col_of))
-    wide = df.groupby(["competitor", "seed", "column"])["overall_accuracy"].mean().unstack("column")
+    wide = (
+        df.groupby(["competitor", "seed", "column"])["overall_accuracy"]
+        .mean()
+        .unstack("column")
+    )
     main = [name for name, _, _ in columns if name != ALL_TASKS]
     wide["Average"] = wide[main].mean(axis=1)
     order = main + ["Average"] + ([ALL_TASKS] if ALL_TASKS in wide else [])
@@ -139,7 +168,9 @@ def summarize(per_seed: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.Se
     return grouped.mean(), grouped.std(ddof=1), grouped.size()
 
 
-def format_table(mean: pd.DataFrame, std: pd.DataFrame, columns, digits: int) -> pd.DataFrame:
+def format_table(
+    mean: pd.DataFrame, std: pd.DataFrame, columns, digits: int
+) -> pd.DataFrame:
     """Table 2-style strings in %, with the best mean of each column marked by '*'."""
     ratio_of = {name: ratio for name, ratio, _ in columns}
     best = mean.round(digits + 2).eq(mean.round(digits + 2).max())
@@ -149,7 +180,9 @@ def format_table(mean: pd.DataFrame, std: pd.DataFrame, columns, digits: int) ->
         + (std * 100).map(lambda v: f"{v:.{digits}f}")
         + best.map(lambda b: "*" if b else " ")
     )
-    cells.columns = pd.MultiIndex.from_tuples([(c, ratio_of.get(c, "")) for c in cells.columns])
+    cells.columns = pd.MultiIndex.from_tuples(
+        [(c, ratio_of.get(c, "")) for c in cells.columns]
+    )
     cells.index.name = None
     return cells
 
@@ -157,7 +190,11 @@ def format_table(mean: pd.DataFrame, std: pd.DataFrame, columns, digits: int) ->
 def main():
     args = _parse_args()
     root = Path(args.root)
-    columns = column_labels(load_target_data_config(str(REPO_ROOT / "configs" / f"{args.target_config}.json")))
+    columns = column_labels(
+        load_target_data_config(
+            str(REPO_ROOT / "configs" / f"{args.target_config}.json")
+        )
+    )
     if not args.include_all_tasks:
         columns = [c for c in columns if c[0] != ALL_TASKS]
     target_ids = [tid for _, _, tids in columns for tid in tids]
@@ -178,14 +215,33 @@ def main():
             for epochs in sorted({e for e, _ in epochs_seeds}):
                 seeds = sorted(s for e, s in epochs_seeds if e == epochs)
                 path_fn = logs_result_path(root, model, scope, order, epochs)
-                per_order.append(load_overall_accuracy(path_fn, _competitors(args), target_ids, seeds))
+                per_order.append(
+                    load_overall_accuracy(
+                        path_fn, _competitors(args), target_ids, seeds
+                    )
+                )
             per_order = pd.concat(per_order).assign(order=order)
             pooled.append(per_order)
-            _report(f"{model} {scope}  Order {order}", order, per_order, columns, args, model, scope, records)
+            _report(
+                f"{model} {scope}  Order {order}",
+                order,
+                per_order,
+                columns,
+                args,
+                model,
+                scope,
+                records,
+            )
         orders_label = ",".join(sorted(orders))
         _report(
             f"{model} {scope}  Orders {orders_label} pooled (per seed: mean over orders)",
-            "all", pd.concat(pooled), columns, args, model, scope, records,
+            "all",
+            pd.concat(pooled),
+            columns,
+            args,
+            model,
+            scope,
+            records,
         )
 
     if args.out:

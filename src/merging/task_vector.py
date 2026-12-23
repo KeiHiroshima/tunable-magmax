@@ -1,9 +1,7 @@
-import warnings
 from logging import getLogger
 
 import torch
 
-warnings.simplefilter("ignore")
 
 # NOTE: this module deliberately has no import-time configuration. It used to
 # call parse_arguments() here to build a module-level `pretrained_checkpoint`,

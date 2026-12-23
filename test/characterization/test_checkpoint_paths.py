@@ -141,6 +141,11 @@ def test_vision_merge_reads_exactly_what_vision_finetune_wrote(monkeypatch):
     to find the fine-tuned checkpoints."""
     written = _capture_vision_finetune_paths(monkeypatch, _vision_args())
     monkeypatch.undo()
+    # undo() also lifts conftest's stand-in for the QuickGELU check, which
+    # would otherwise load the real zeroshot.pt.
+    from src.backends import vision_backend
+
+    monkeypatch.setattr(vision_backend, "require_quick_gelu", lambda path: None)
     read = _capture_vision_merge_paths(monkeypatch, _vision_args())
 
     assert read == written

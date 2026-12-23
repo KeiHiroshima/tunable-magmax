@@ -14,6 +14,7 @@ from logging import getLogger
 
 import torch
 import wandb
+from src.check_checkpoints import require_quick_gelu
 from src.cl_utils import get_dataset_and_classifier_for_split
 from src.config import get_unpacked_zeroshot_checkpoint, get_zeroshot_checkpoint
 from src.datasets.common import get_dataloader
@@ -67,17 +68,41 @@ def _ckpt_dir(args):
     )
 
 
+def split_checkpoint_path(args, split_idx):
+    """The file fine-tuning writes for one split and merging reads back: the
+    whole image encoder (src.paths.finetuned_path), or under --finetune_mode
+    lora only its adapter (src.paths.adapter_path). src/check_checkpoints.py checks
+    through here too, so it looks exactly where these two do."""
+    path = adapter_path if _lora(args) else finetuned_path
+    return path(_ckpt_dir(args), split_idx)
+
+
+def _ensure_zeroshot_checkpoint(args) -> str:
+    """zeroshot.pt, created first if missing, and checked to be QuickGELU.
+
+    It is the single zero-shot model of a run: full fine-tuning starts from
+    it, every task vector is taken against it, and merged models are built on
+    it. Before, the first full split was built afresh instead, so a run
+    trained in one architecture and was merged on another whenever
+    zeroshot.pt came from a different open_clip
+    (docs/additional_experiments_plan.md, appendix A)."""
+    zeroshot_path = get_zeroshot_checkpoint(args.model)
+    if not os.path.exists(zeroshot_path):
+        ImageEncoder(args, keep_lang=True).save(zeroshot_path)
+    require_quick_gelu(zeroshot_path)
+    return zeroshot_path
+
+
 def _ensure_unpacked_zeroshot_checkpoint(args) -> str:
     """The base every LoRA model is built on: zeroshot.pt (created first if
     missing, exactly as a full run would) with its image-tower attention
     unpacked into q/k/v layers. Same weights and outputs as zeroshot.pt."""
-    zeroshot_path = get_zeroshot_checkpoint(args.model)
-    if not os.path.exists(zeroshot_path):
-        ImageEncoder(args, keep_lang=True).save(zeroshot_path)
+    zeroshot_path = _ensure_zeroshot_checkpoint(args)
     unpacked_path = get_unpacked_zeroshot_checkpoint(args.model)
     if not os.path.exists(unpacked_path):
         encoder = torch.load(zeroshot_path, weights_only=False)
         torch_save(unpack_visual_attention(encoder), unpacked_path)
+    require_quick_gelu(unpacked_path)
     return unpacked_path
 
 
@@ -145,11 +170,7 @@ def _run_sequential_finetuning(args):
     # finetune for each split separately
     for split_idx in range(args.n_splits):
         logger.info(f"\n##### SPLIT {split_idx} #####")
-        ft_path = (
-            adapter_path(ckpdir, split_idx)
-            if lora_config
-            else finetuned_path(ckpdir, split_idx)
-        )
+        ft_path = split_checkpoint_path(args, split_idx)
         if os.path.exists(ft_path):
             logger.info(
                 f"Skipping finetuning on split {split_idx}, "
@@ -168,12 +189,9 @@ def _run_sequential_finetuning(args):
             logger.info(f"Loading image encoder from prev task {prev_ckpt=}")
             image_encoder = torch.load(prev_ckpt, weights_only=False)
         else:
-            logger.info(f"Building image encoder: {args.model}.")
-            image_encoder = ImageEncoder(args, keep_lang=True)
-
-        zeroshot_path = get_zeroshot_checkpoint(args.model)
-        if split_idx == 0 and not os.path.exists(zeroshot_path):
-            image_encoder.save(zeroshot_path)
+            zeroshot_path = _ensure_zeroshot_checkpoint(args)
+            logger.info(f"Starting from the zero-shot model {zeroshot_path}.")
+            image_encoder = torch.load(zeroshot_path, weights_only=False)
 
         preprocess_fn = image_encoder.train_preprocess
 
@@ -261,14 +279,13 @@ def merge_and_evaluate(args):
     method = "seq-ft" if args.sequential_finetuning else "ind-ft"
     name = f"merging_target-{args.dataset}-{args.n_splits}-{method}"
 
-    ckpt_dir = _ckpt_dir(args)
     if _lora(args):
         # As in the NLP backend: each split's task vector is rebuilt from the
         # adapters, over the adapted q/v weights only, and applied to the
         # unpacked zero-shot model those weights belong to.
         pretrained_checkpoint = _ensure_unpacked_zeroshot_checkpoint(args)
         adapters = [
-            torch.load(adapter_path(ckpt_dir, _idx), weights_only=False)
+            torch.load(split_checkpoint_path(args, _idx), weights_only=False)
             for _idx in range(args.n_splits)
         ]
         task_vectors = [
@@ -278,9 +295,9 @@ def merge_and_evaluate(args):
             )
         ]
     else:
-        pretrained_checkpoint = get_zeroshot_checkpoint(args.model)
+        pretrained_checkpoint = _ensure_zeroshot_checkpoint(args)
         task_vectors = [
-            TaskVector(pretrained_checkpoint, finetuned_path(ckpt_dir, _idx))
+            TaskVector(pretrained_checkpoint, split_checkpoint_path(args, _idx))
             for _idx in range(args.n_splits)
         ]
 
