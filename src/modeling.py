@@ -21,9 +21,17 @@ class ImageEncoder(torch.nn.Module):
         logger.info(
             f"Loading pre-trained weights for model {name}, pretrained ckpt: {pretrained}."
         )
+        # OpenAI's CLIP weights were trained with QuickGELU. open_clip 2.x
+        # built "openai" models with it on its own; 3.x loads the weights into
+        # the named config (GELU for "ViT-B-16") and only warns, which costs
+        # ~5 points of zero-shot accuracy (docs/additional_experiments_plan.md,
+        # appendix A). Ask for QuickGELU explicitly.
         self.model, self.train_preprocess, self.val_preprocess = (
             open_clip.create_model_and_transforms(
-                name, pretrained=pretrained, cache_dir=args.openclip_cachedir
+                name,
+                pretrained=pretrained,
+                cache_dir=args.openclip_cachedir,
+                force_quick_gelu=pretrained == "openai",
             )
         )
 

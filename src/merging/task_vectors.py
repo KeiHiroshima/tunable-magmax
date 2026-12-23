@@ -1,6 +1,5 @@
 import json
 import random
-import warnings
 from logging import getLogger
 from pathlib import Path
 
@@ -22,7 +21,6 @@ from src.merging.ties import merge_methods, state_dict_to_vector, vector_to_stat
 from src.modeling import ImageEncoder
 from src.utils import derive_seed, is_freezed_parameter
 
-warnings.simplefilter("ignore")
 
 
 # NOTE: no import-time configuration here on purpose. `pretrained_checkpoint`

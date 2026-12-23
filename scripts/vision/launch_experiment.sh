@@ -76,6 +76,16 @@ stamp=$(date '+%Y%m%d-%H%M%S')
         p=${MAGMAX_BASE_DIR}/checkpoints/ViT-B-16/${f}
         if [ -e "${p}" ]; then sha256sum "${p}"; else echo "(none) ${p}"; fi
     done | sed 's/^/  /'
+    # The activations are not in the weights, so the sha256 alone does not
+    # say which CLIP architecture these load as (QuickGELU is the one the
+    # OpenAI weights were trained with; docs/additional_experiments_plan.md).
+    echo "zero-shot checkpoints (activations):"
+    for f in zeroshot.pt zeroshot_unpacked.pt; do
+        p=${MAGMAX_BASE_DIR}/checkpoints/ViT-B-16/${f}
+        if [ -e "${p}" ]; then
+            echo "${f}: $(uv run python -c "import sys, torch; from src.check_checkpoints import gelu_types; print(sorted(gelu_types(torch.load(sys.argv[1], map_location='cpu', weights_only=False))))" "${p}" 2>/dev/null)"
+        fi
+    done | sed 's/^/  /'
     echo "checkpoints of ${dataset} present now: checkpoints_${stamp}.txt"
     echo "host: $(hostname), $(nproc) cores"
     nvidia-smi -L | sed 's/^/  /'
