@@ -10,7 +10,7 @@
   - zeus03 の準備（3.2 節の 1〜5）：済み。`zeroshot.pt`（sha256 `958a49bc…`）と `zeroshot_unpacked.pt`（`c46968df…`）が QuickGELU、`prepare_imagenetr` が `ready`
   - N1：完了（2026-12-09 16:26〜12-10 00:31、18 ジョブすべて成功）。結果を `logs/results-nn/nlp/` にコピー済み
   - zeus03 の試運転（ImageNetR-5、seed 3）：完了（2026-12-09 16:39〜22:03）。確認項目（3.5 節）をすべて満たした。全パラは ICPR 版より全手法で 1.5〜1.8 ポイント高い。マージは zeus01 の CIFAR-100 の見積もりの 1.5〜1.8 倍かかった
-  - R1〜R3：完了（2026-12-10 08:06〜12-11 21:10、54 ジョブすべて成功）。ImageNet-R の全パラ・LoRA reuse × T = 5・20・50 の 9 手法がそろった。集計は [imagenetr_qg_results.md](imagenetr_qg_results.md)（CSV は `logs/summaries/vision/imagenetr_qg/`）
+  - R1〜R3：完了（2026-12-10 08:06〜12-11 21:10、54 ジョブすべて成功）。ImageNet-R の全パラ・LoRA reuse × T = 5・20・50 の 9 手法がそろった。集計は [results_nn_tables.md](results_nn_tables.md)（全実験の表。CSV は `logs/summaries/results-nn/`）と [imagenetr_qg_results.md](imagenetr_qg_results.md)（ImageNet-R だけの表）。集計の手順は [results_nn_summary.md](results_nn_summary.md)
   - zeus01（C1〜C5）：zeus01 で実行済み。結果を 2026-12-12 に `logs/logs-zeus01.zip` から `logs/results-nn/vision/` に取り込んだ（5,250 ファイル、全手法そろっている）。zeus01 の実行の記録も `logs/runs/vision/` に取り込んだ（全実験 `056acf5`、QuickGELU、全ジョブ成功。`logs/README.md` の記録）
   - zeus01 用の実装（`setup_base_dir.sh`、`cifar_qg_trial.sh`）：済み。zeus01 では pull して 3.3・3.5 節のコマンドを実行するだけ
   - zeus01 の準備（3.3 節）、試運転、C1〜C5：未実行
@@ -66,7 +66,8 @@ logs/results-nn/
 │   ├── lora-reuse/{CIFAR100,ImageNetR}-{5,20,50}/taskseq_A/<merge_fn>/    C1〜C3、R1〜R3
 │   ├── ablation_num_tasks/full/CIFAR100-20/taskseq_A/<merge_fn>/          C5
 │   ├── alpha_icpr/CIFAR100-{5,20,50}/taskseq_{A,B,C}/*.csv                ICPR 版の α（コピー済み）
-│   └── trial/...                                                          試運転（論文には使わない）
+│   ├── trial/...                                                          試運転（論文には使わない）
+│   └── DEFAULT_NAME/、DEFAULT_NAME-lora-reuse/、trial-lora-reuse/ など       学習時に finetune.sh が書く記録（集計には使わない）
 └── nlp/{t5-base/{LSB,LSB-lora-reuse},t5-large/LSB-lora-reuse}/ft-pattern_*/<merge_fn>/   コピー済み＋N1
 ```
 
@@ -244,7 +245,7 @@ export ft_log_prefix=DEFAULT_NAME
 | C5 | `cifar_qg_num_tasks` | `variants="full"`、`merge_only_variants="full"`、`n_splits_list=20`、`target_config=target_data_config_split20`、`merge_fns="magmax masked_magmax_with_targetdata"`、`similarity_metrics="labels ot_embedded"`、`results_prefix=ablation_num_tasks`、`log_dir=logs/runs/vision/cifar_qg_num_tasks` | 3 | 約 3 | `ablation_num_tasks/full/` |
 
 - C2〜C5 は C1 の全パラの学習が終わってから起動する（マージだけで、チェックポイントが欠けていると失敗する）。
-- C5 の結果を `full/` に書かないのは、結果のファイル名が target id だけで決まり、主の設定ファイルの target 1〜18 と同じ名前になって飛ばされるためである。
+- C5 の結果は `ablation_num_tasks/` に分けて置く。M の実験だけの結果をまとめておくためである。なお、`target_data_config_split20.json` の target id は 201〜218 で、主の設定ファイル（1〜26）とは重ならない（計画の時点では「重なって飛ばされる」と書いていたが、誤りだった。2026-12-23 に訂正）。
 - C2〜C5 の dataset・n_splits_list・gpu 等で書いていないものは C1 と同じ。
 
 #### zeus03：NLP と ImageNet-R
