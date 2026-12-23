@@ -88,11 +88,18 @@ def to_pct(table: pd.DataFrame) -> pd.DataFrame:
     return table.map(cell)
 
 
+def display_name(key: str) -> str:
+    """A method's name in these tables: COMPETITOR_ALL_DICT's, except that the
+    label-based preference vector is called "Task" here (the NN version's
+    name; the dict keeps "Labels" for the older reports and notebooks)."""
+    return COMPETITOR_ALL_DICT[key].replace("(Labels)", "(Task)")
+
+
 def vision_table(results_db: Path, competitors: list[str], target_config: str) -> pd.DataFrame:
     configs = load_target_data_config(str(REPO_ROOT / "configs" / f"{target_config}.json"))
     return to_pct(build_comparison_table(
         vision_result_path(str(results_db), LAMBDA),
-        {k: COMPETITOR_ALL_DICT[k] for k in competitors},
+        {k: display_name(k) for k in competitors},
         configs,
         SEEDS,
     ))
@@ -173,7 +180,7 @@ FEATURE_DOC = REPO_ROOT / "docs" / "results_nn_feature_similarity_tables.md"
 BASELINES = ["finetune", "random_mix", "average", "ties", "magmax"]
 TM = "masked_magmax_with_targetdata"
 TT = "weighted_ties_with_targetdata"
-METRIC_LABEL = {"labels": "Label", "ot_embedded": "OT", "cosine_embedded": "Cos", "mmd_embedded": "MMD"}
+METRIC_LABEL = {"labels": "Task", "ot_embedded": "OT", "cosine_embedded": "Cos", "mmd_embedded": "MMD"}
 
 
 def _ratio_label(config: dict) -> str:
@@ -316,11 +323,11 @@ def feature_similarity_report() -> list[str]:
             "既存手法の最良": f"{avg(best)}（{COMPETITOR_ALL_DICT[best]}）",
             "T-MAGMAX (OT)": avg(f"{TM}-ot_embedded"),
             "T-TIES (OT)": avg(f"{TT}-ot_embedded"),
-            "T-MAGMAX (Label)": avg(f"{TM}-labels"),
+            "T-MAGMAX (Task)": avg(f"{TM}-labels"),
             "OT − MAGMAX": diff(r[f"{TM}-ot_embedded"]["Average"], r["magmax"]["Average"]),
             "OT − 既存最良": diff(r[f"{TM}-ot_embedded"]["Average"], r[best]["Average"]),
             "T-TIES (OT) − TIES": diff(r[f"{TT}-ot_embedded"]["Average"], r["ties"]["Average"]),
-            "OT − Label": diff(r[f"{TM}-ot_embedded"]["Average"], r[f"{TM}-labels"]["Average"]),
+            "OT − Task": diff(r[f"{TM}-ot_embedded"]["Average"], r[f"{TM}-labels"]["Average"]),
         })
     table = pd.DataFrame(rows)
     table.to_csv(out_dir / "average.csv", index=False)
@@ -338,7 +345,7 @@ def feature_similarity_report() -> list[str]:
             "設定": f"{d}-{T} {vlabel[v]}",
             "OT > MAGMAX": f"{sum(ot[k] > mg[k] for k in ot)}/{n}",
             "OT > 既存最良": f"{sum(ot[k] > bb[k] for k in ot)}/{n}",
-            "OT > Label": f"{sum(ot[k] > lab[k] for k in ot)}/{n}",
+            "OT > Task": f"{sum(ot[k] > lab[k] for k in ot)}/{n}",
         })
     table = pd.DataFrame(rows)
     table.to_csv(out_dir / "win_rates.csv", index=False)
@@ -359,7 +366,7 @@ def feature_similarity_report() -> list[str]:
         table.to_csv(out_dir / f"per_ratio_vs_{'magmax' if ref else 'best'}.csv", index=False)
         doc += [f"## {sub} 混合比ごとの差（T-MAGMAX (OT) − {name}）\n", _plain_markdown(table), ""]
 
-    # 4. Cos and MMD against OT and Label, wherever they have been run
+    # 4. Cos and MMD against OT and Task, wherever they have been run
     rows = []
     for d, v, T in settings:
         db = VISION / v / f"{d}-{T}" / "taskseq_A"
@@ -379,7 +386,7 @@ def feature_similarity_report() -> list[str]:
             rows.append(row)
     table = pd.DataFrame(rows)
     table.to_csv(out_dir / "similarity_metrics.csv", index=False)
-    doc += ["## 4. 距離の種類の比較（平均の列。Label・OT・Cos・MMD がすべてそろった設定と手法だけ）\n",
+    doc += ["## 4. 距離の種類の比較（平均の列。Task・OT・Cos・MMD がすべてそろった設定と手法だけ）\n",
             "「元のマージ」は、選好ベクトルで重み付けする前のマージ（T-MAGMAX なら MAGMAX、T-TIES なら TIES）。"
             "「− 元」はそれとの差。", "", _plain_markdown(table), ""]
 
@@ -470,7 +477,7 @@ def main():
     doc += ["### 平均の列\n", markdown(table), ""]
 
     doc += ["### 全設定（ICPR 版の表 4 の形）\n",
-            "行は T、列は既存のマージと、それを選好ベクトルで重み付けした提案手法（Cos・MMD・OT・Label）。"
+            "行は T、列は既存のマージと、それを選好ベクトルで重み付けした提案手法（Cos・MMD・OT・Task）。"
             "値は平均の列（target 26 を除く全環境の平均）の、seed 3〜5 の平均 ± 標準偏差（%）。"
             "太字は各行の最大値。「—」は結果がまだそろっていないもの。", ""]
     for family, (base, _, label) in TABLE4_FAMILIES.items():

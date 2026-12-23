@@ -67,7 +67,7 @@ uv run python postprocessing/aggregate_results_nn.py
 
 λ = 0.5、seed は 3 / 4 / 5。
 
-- ICPR 版の表 4 の形の表（行は T、列は MAGMAX または TIES と、その提案手法の Cos・MMD・OT・Label）は、Average の列だけを示す。結果の JSON が 1 つでも欠けている手法（実験が終わっていない、または未実行）は「—」にする。C6・C7・R4 の結果が入れば、集計し直すだけで埋まる。
+- ICPR 版の表 4 の形の表（行は T、列は MAGMAX または TIES と、その提案手法の Cos・MMD・OT・Task）は、Average の列だけを示す。結果の JSON が 1 つでも欠けている手法（実験が終わっていない、または未実行）は「—」にする。C6・C7・R4 の結果が入れば、集計し直すだけで埋まる。
 - M の表と図には、Cos（C7）の結果がすべてそろってから Cos の行・線が加わる。
 
 ### 3.1.1 図 4
@@ -79,7 +79,7 @@ uv run python postprocessing/plot_num_tasks_nn.py
 - `logs/summaries/results-nn/vision/num_tasks/accuracy_vs_num_tasks_log_scale_cos.{pdf,png}`：MAGMAX、Tunable MAGMAX (Task)、Tunable MAGMAX (Cos)。論文の図 4 はこちら（OT を Cos に置き換えた）。Cos の結果がそろうまでは描かずに、理由を表示する
 - `.../accuracy_vs_num_tasks_log_scale_ot.{pdf,png}`：Cos の代わりに OT。参考
 - 描いた値は `accuracy_vs_num_tasks_plot_data_{cos,ot}.csv`（平均、標準偏差、seed 数）
-- 値は、M ごとに 3 環境を seed ごとに平均し、3 seed で平均したもの（3.1 と同じ）。凡例の「Task」は、ラベルから求める選好ベクトル（表の「Label」）
+- 値は、M ごとに 3 環境を seed ごとに平均し、3 seed で平均したもの（3.1 と同じ）。「Task」は、ラベルから求める選好ベクトル（表でも同じ名前。`results.py` の `COMPETITOR_ALL_DICT` では、古い報告書・notebook のために「Labels」のまま）
 
 ### 3.2 α の表
 
