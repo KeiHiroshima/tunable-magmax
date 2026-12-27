@@ -23,7 +23,8 @@ Writes (logs/ is not tracked):
 Aggregation is aggregate_results_nn.py's per_seed (the same as table 4 of
 docs/results_nn_tables.md): per seed, the mean over an M's three targets;
 then the mean over seeds 3-5. The plot shows that mean, as the original did;
-the CSV also keeps the std over seeds.
+the CSV also keeps the std over seeds. Accuracy is in % (the axis and the
+CSV), as in the tables; the original figure used 0-1.
 """
 
 import sys
@@ -74,15 +75,16 @@ def plot(name: str, methods: dict, out_dir: Path | None = None):
             rows.append({
                 "method": label,
                 "M": int(col.split("-task")[0]),
-                "mean": frame[col].mean(),
-                "std": frame[col].std(),
+                # In %, as in the tables (docs/results_nn_tables*.md).
+                "mean": 100 * frame[col].mean(),
+                "std": 100 * frame[col].std(),
                 "n_seeds": frame[col].count(),
             })
     data = pd.DataFrame(rows)
     out_dir = out_dir or OUT / "vision" / "num_tasks"
     out_dir.mkdir(parents=True, exist_ok=True)
     data.to_csv(out_dir / f"accuracy_vs_num_tasks_plot_data_{name}.csv", index=False)
-    print(data.pivot(index="method", columns="M", values="mean").round(4))
+    print(data.pivot(index="method", columns="M", values="mean").round(1))
 
     # utils.setup_plot_style without seaborn: fivethirtyeight + a white grid.
     plt.style.use("fivethirtyeight")
@@ -96,7 +98,7 @@ def plot(name: str, methods: dict, out_dir: Path | None = None):
                 label=label, color=color)
     ax.set_xscale("log")
     ax.set_xlabel(r"Number of Tasks in $\mathcal{D}_{\mathrm{tar}}$", fontsize=fontsize * 1.2)
-    ax.set_ylabel("Accuracy", fontsize=fontsize * 1.2)
+    ax.set_ylabel("Accuracy (%)", fontsize=fontsize * 1.2)
     ax.tick_params(axis="both", labelsize=fontsize * 0.95)
     ax.legend(fontsize=fontsize * 0.95, loc="best", facecolor="white", framealpha=0.8)
     for spine in ax.spines.values():

@@ -164,7 +164,7 @@ Order 4〜6 をまとめたもの。NLP の選好ベクトルは配備先のタ�
 | Tunable MAGMAX (Cos) | **89.9** ± 0.9 | 82.7 ± 0.2 | 78.6 ± 0.8 | 77.5 ± 0.2 | 77.5 ± 0.3 | 77.2 ± 0.1 |
 | Tunable MAGMAX (Task) | 89.6 ± 1.0 | **83.5** ± 0.4 | **79.3** ± 0.7 | **79.5** ± 0.4 | **78.8** ± 0.4 | 77.3 ± 0.4 |
 
-図：`logs/summaries/results-nn/nn_cos/accuracy_vs_num_tasks_log_scale_cos.pdf`（PNG も同じ場所。描いた値は `logs/summaries/results-nn/nn_cos/accuracy_vs_num_tasks_plot_data_cos.csv`）。線は MAGMAX・Tunable MAGMAX (Cos)・Tunable MAGMAX (Task)。ICPR 版の図 4 の OT を Cos に置き換えたもので、軸・色・印は ICPR 版と同じ。
+図：`logs/summaries/results-nn/nn_cos/accuracy_vs_num_tasks_log_scale_cos.pdf`（PNG も同じ場所。描いた値は `logs/summaries/results-nn/nn_cos/accuracy_vs_num_tasks_plot_data_cos.csv`）。線は MAGMAX・Tunable MAGMAX (Cos)・Tunable MAGMAX (Task)。ICPR 版の図 4 の OT を Cos に置き換えたもの。縦軸は表と同じ %（ICPR 版は 0〜1）で、横軸・色・印は ICPR 版と同じ。
 
 ## 付録 A. 画像：比較手法の表（混合比ごと）
 
