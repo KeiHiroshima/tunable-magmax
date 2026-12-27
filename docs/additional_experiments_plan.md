@@ -14,7 +14,7 @@
   - zeus01（C1〜C5）：zeus01 で実行済み。結果を 2026-12-12 に `logs/logs-zeus01.zip` から `logs/results-nn/vision/` に取り込んだ（5,250 ファイル、全手法そろっている）。zeus01 の実行の記録も `logs/runs/vision/` に取り込んだ（全実験 `056acf5`、QuickGELU、全ジョブ成功。`logs/README.md` の記録）
   - zeus01 用の実装（`setup_base_dir.sh`、`cifar_qg_trial.sh`）：済み。zeus01 では pull して 3.3・3.5 節のコマンドを実行するだけ
   - zeus01 の準備（3.3 節）、試運転、C1〜C5：未実行
-  - C6・C7・R4（Cos・MMD をすべての画像の設定に広げる。ICPR 版の表 4 を全設定で作り、図 4 の OT を Cos に置き換えるため）：設定ファイルを追加し、dry run で計画を確かめた（2026-12-23、ブランチ `exp/similarity-variants`）。本番は未実行
+  - C6・C7・R4（Cos・MMD をすべての画像の設定に広げる。ICPR 版の表 4 を全設定で作り、図 4 の OT を Cos に置き換えるため）：設定ファイルを追加し、dry run で計画を確かめた（2026-12-23、ブランチ `exp/similarity-variants`）。R4 は zeus03 で完了（2026-12-24 10:56〜12-26 23:27、`b94e9a6`、未コミットの変更 0 件、18 ジョブすべて成功）。C6・C7 は zeus01 で実行し、結果 1,440 件を 2026-12-27 に `logs/results-nn-zeus01.zip` から取り込んだ（`logs/README.md` の記録。zeus01 の実行の記録はまだ受け取っていない）。表 4 の形の表と図 4（Cos）は全設定で埋まった
 - 関連：[results-and-reruns.md](results-and-reruns.md)（論文の表と出典。案 B の背景）、[imagenetr_plan.md](imagenetr_plan.md)（ImageNet-R の元の計画。この計画で置き換える）、[logs/README.md](../logs/README.md)（結果の置き場所のルール）
 
 ---
