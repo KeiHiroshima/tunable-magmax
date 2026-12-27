@@ -64,7 +64,8 @@ def main():
         plot(name, methods)
 
 
-def plot(name: str, methods: dict):
+def plot(name: str, methods: dict, out_dir: Path | None = None):
+    """Draw one version of the figure into out_dir (default: OUT/vision/num_tasks)."""
     r = per_seed(RESULTS_DB, list(methods), "target_data_config_split20")
     rows = []
     for key, (label, _, _) in methods.items():
@@ -78,7 +79,7 @@ def plot(name: str, methods: dict):
                 "n_seeds": frame[col].count(),
             })
     data = pd.DataFrame(rows)
-    out_dir = OUT / "vision" / "num_tasks"
+    out_dir = out_dir or OUT / "vision" / "num_tasks"
     out_dir.mkdir(parents=True, exist_ok=True)
     data.to_csv(out_dir / f"accuracy_vs_num_tasks_plot_data_{name}.csv", index=False)
     print(data.pivot(index="method", columns="M", values="mean").round(4))

@@ -32,6 +32,7 @@
 | `postprocessing/aggregate_results_nn.py` | **入口**。下の 2 つを使って全部の表を作り、CSV と `docs/results_nn_tables.md` を書く。α の集計もここ（`alpha_table`） |
 | `postprocessing/plot_num_tasks_nn.py` | 図 4（精度と配備先のタスク数 M）。集計は `aggregate_results_nn.py` の `per_seed` と同じ |
 | `postprocessing/icpr_tables_nn.py` | ICPR 版の結果の表（表 2〜8、図 4）を同じ範囲・並びで作り直す。OT がある表に Cos を加える。`aggregate_results_nn.py` の関数を使うので値は同じ。出力は [results_nn_icpr_tables.md](results_nn_icpr_tables.md) と `logs/summaries/results-nn/vision/icpr/*.csv` |
+| `postprocessing/nn_tables_cos.py` | NN 版の原稿に載せる表をすべて集める（比較手法の表は Cos と Task。OT は類似度の比較だけ）と、図 4 相当（MAGMAX・Cos・Task）。`aggregate_results_nn.py` の関数を使う。出力は [results_nn_tables_cos.md](results_nn_tables_cos.md) と `logs/summaries/results-nn/nn_cos/` |
 | `postprocessing/build_comparison_table.py` | 画像の表の集計（`build_comparison_table` 関数） |
 | `postprocessing/aggregate_nlp_logs.py` | NLP の表の集計 |
 | `postprocessing/results.py` | 結果の JSON のパスの組み立て（`vision_result_path`）、手法の表示名（`COMPETITOR_ALL_DICT`）、設定ファイルの読み込み |
