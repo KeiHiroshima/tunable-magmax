@@ -68,10 +68,19 @@ logs/
 
 | ディレクトリ | 中身 | 出どころ |
 |---|---|---|
-| `vision/.../full/`、`vision/.../lora-reuse/` | CIFAR-100（zeus01）、ImageNet-R（zeus03）の全手法 | ImageNet-R：R1〜R3（2026-12-11 完了。集計は `docs/imagenetr_qg_results.md`）。CIFAR-100：C1〜C4（zeus01）。2026-12-12 に `logs/logs-zeus01.zip` から取り込んだ（下の記録） |
-| `vision/.../ablation_num_tasks/full/` | M を変えた実験（CIFAR-100-20） | C5（zeus01。2026-12-12 に取り込んだ） |
+| `vision/.../full/`、`vision/.../lora-reuse/` | CIFAR-100（zeus01）、ImageNet-R（zeus03）の全手法 | ImageNet-R：R1〜R3（2026-12-11 完了。集計は `docs/imagenetr_qg_results.md`）。CIFAR-100：C1〜C4（zeus01）。2026-12-12 に `logs/logs-zeus01.zip` から取り込んだ（下の記録）。Cos・MMD の追加：ImageNet-R は R4（zeus03、2026-12-24〜26）、CIFAR-100 は C6（zeus01。2026-12-27 に取り込んだ） |
+| `vision/.../ablation_num_tasks/full/` | M を変えた実験（CIFAR-100-20） | C5（zeus01。2026-12-12 に取り込んだ）。Cos は C7（zeus01。2026-12-27 に取り込んだ） |
 | `vision/.../alpha_icpr/` | α の実験（ICPR 版。λ = 1.0、タスク順序 A・B・C） | `~/magmax-masked/logs/.../(merged)merging_masked_magmax/` からコピー（378 ファイル） |
 | `nlp/t5-base/LSB/`、`nlp/t5-base/LSB-lora-reuse/`、`nlp/t5-large/LSB-lora-reuse/` | NLP の 3 設定 | `logs/results/nlp/` からコピー（1,683・1,197・1,197 ファイル）。LoRA reuse の Rand Mix・Average は計画書の N1（2026-12-10 完了）の結果をチェックポイントの横からコピー（各 486 ファイル） |
+
+### 2026-12-27 zeus01 の C6・C7 の結果の取り込み
+
+- 元：`logs/results-nn-zeus01.zip`（sha256 `d997c5acd588c0da3c5d275778b186aaa0c7262ab8537e7caf37d65733e2e3f8`）。zeus01 の `logs/results-nn/vision/` 全体（JSON 6,222 件と `__MACOSX/` 1 件）。`unzip -t` で壊れていないことを確かめた。
+- 取り込んだのは、zeus03 にない 1,440 件だけ（C6・C7 が新しく作った 19 個のディレクトリ。zeus01 側の数と一致）。残りの 4,782 件は zeus03 にすでにある（C1〜C5 と、C4 の全パラの Tunable MAGMAX の Cos・MMD）ので、展開も比較もしていない。
+- 手順：1,440 件だけを一時ディレクトリに展開 → 行き先に同じパスがないこと（0 件）と、`rsync -a -O --ignore-existing --dry-run -i` がすべて新しいファイル（1,440 件）であることを確かめた → `rsync -a -O --ignore-existing` で取り込んだ。
+- 確認：取り込みの前後で `results-nn/` の全エントリのパス・サイズ・更新時刻を比べ、増えたのはファイル 1,440 件とディレクトリ 29 個だけ、変わったのは新しいディレクトリを入れた 10 個の親ディレクトリの更新時刻だけだった（既存のファイルは 1 件も変わっていない）。取り込んだ 1,440 件の sha256 が一時ディレクトリのものとすべて一致した。
+- 中身：`full/CIFAR100-{5,20,50}/` の Tunable TIES の Cos・MMD、`lora-reuse/CIFAR100-{5,20,50}/` の Tunable MAGMAX・Tunable TIES の Cos・MMD、`ablation_num_tasks/full/CIFAR100-20/` の Tunable MAGMAX の Cos（54）。T=5・20 は 78、T=50 は 75 ファイルずつ（各 seed 26・25）で、すべて `overall_accuracy` が数値だった。
+- 実行の記録（zeus01 の `logs/runs/vision/cifar_qg_num_tasks_cos/`、`cifar_qg_similarity_ext/`、`chain_cifar_qg_num_tasks_cos.log`）は、このアーカイブに入っていなかったので、まだ受け取っていない。起動時のコミット・全ジョブの成否はこのマシンでは確かめていない。
 
 ### 2026-12-12 zeus01 の CIFAR-100 の結果の取り込み
 
