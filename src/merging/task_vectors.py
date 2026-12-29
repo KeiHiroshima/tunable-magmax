@@ -99,6 +99,9 @@ def mask_and_merge_by_weights(task_vectors, weights_each_task, *, seed):
     pass a seed derived from the run seed and the target environment, so a
     given (run, target) always merges to the same model.
     """
+    assert abs(sum(weights_each_task) - 1) <= 1e-6, (
+        f"weights_each_task must sum to 1, got {sum(weights_each_task)}"
+    )
     generator = torch.Generator().manual_seed(seed)
     rng = random.Random(seed)
 
@@ -118,12 +121,24 @@ def mask_and_merge_by_weights(task_vectors, weights_each_task, *, seed):
                 continue
             num_params_all += num_elements
 
-            elements_per_task_list = [
-                int(num_elements * weight) for weight in weights_each_task
-            ]
+            exact_shares = [num_elements * weight for weight in weights_each_task]
+            elements_per_task_list = [int(share) for share in exact_shares]
+            # The remainder goes to tasks with a positive weight, largest
+            # fractional part first, so a zero-weight task keeps a zero budget.
             remainder = num_elements - sum(elements_per_task_list)
-            for i in range(remainder):
-                elements_per_task_list[i % len(elements_per_task_list)] += 1
+            by_fraction = sorted(
+                (j for j, weight in enumerate(weights_each_task) if weight > 0),
+                key=lambda j: exact_shares[j] - elements_per_task_list[j],
+                reverse=True,
+            )
+            for j in by_fraction[:remainder]:
+                elements_per_task_list[j] += 1
+            assert sum(elements_per_task_list) == num_elements
+            assert all(
+                b == 0
+                for b, weight in zip(elements_per_task_list, weights_each_task)
+                if weight == 0
+            )
 
             # Stack all tensors for the current key
             all_tensors = torch.stack(

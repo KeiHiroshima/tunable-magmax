@@ -130,6 +130,26 @@ def test_masked_merge_allocates_exactly_the_requested_element_counts():
         assert torch.all(came_from_some_task), f"{key} has values from no task vector"
 
 
+def test_masked_merge_rejects_weights_not_summing_to_one():
+    """A preference vector such as [0.33, 0.33, 0.33] leaves 1% of every key
+    as remainder; it is a configuration error, not something to round away."""
+    with pytest.raises(AssertionError, match="sum to 1"):
+        mask_and_merge_by_weights(build_synthetic_task_vectors(), [0.33, 0.33, 0.33], seed=0)
+
+
+def test_masked_merge_takes_nothing_from_zero_weight_tasks():
+    """The remainder of int(n * w) goes to tasks with a positive weight only,
+    so a zero-weight task neither supplies an element nor competes for one.
+    layer1.bias and layer2.weight leave a remainder of 1 under these weights,
+    which used to go to task 1 however small its weight."""
+    task_vectors = build_synthetic_task_vectors()
+    merged, _, _ = mask_and_merge_by_weights(task_vectors, [0.0, 0.7, 0.3], seed=0)
+
+    for key, tensor in merged.vector.items():
+        if not key.startswith("frozen"):
+            assert not torch.any(tensor == task_vectors[0].vector[key]), key
+
+
 def test_masked_merge_counts_only_merged_keys():
     """num_params_all is the denominator of the random-assignment share, so it
     must not count keys that are never merged (all-zero task vectors)."""
