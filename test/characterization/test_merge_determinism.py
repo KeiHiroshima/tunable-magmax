@@ -26,9 +26,11 @@ KEYS = {"layer1.weight": (6, 7), "layer1.bias": (6,), "layer2.weight": (5, 6)}
 WEIGHTS = [0.5, 0.3, 0.2]
 KEY = "layer1.weight"
 
-# Task 2 is given almost the whole budget while the magnitudes stay random, so
-# it cannot fill it from wins alone and the leftover-scattering branch runs.
-LOPSIDED_WEIGHTS = [0.05, 0.9, 0.05]
+# Tasks 2 and 3 share almost the whole budget while the magnitudes stay random.
+# Task 3 has its turn first at i == 0 and, when its candidates fall short, the
+# shortfall is left to the leftover-scattering branch. (With a single short
+# task, as in [0.05, 0.9, 0.05], that task's turn takes every leftover.)
+LOPSIDED_WEIGHTS = [0.1, 0.45, 0.45]
 
 
 def build_task_vectors(n_tasks=3, data_seed=0):
@@ -120,11 +122,11 @@ def test_leftover_scattering_is_deterministic():
     detail rather than something this code fixes, so the candidates are sorted
     before sampling."""
     first, first_unaligned, _ = mask_and_merge_by_weights(
-        build_task_vectors(), LOPSIDED_WEIGHTS, seed=3
+        build_task_vectors(), LOPSIDED_WEIGHTS, seed=2
     )
     _disturb_global_rngs()
     second, second_unaligned, _ = mask_and_merge_by_weights(
-        build_task_vectors(), LOPSIDED_WEIGHTS, seed=3
+        build_task_vectors(), LOPSIDED_WEIGHTS, seed=2
     )
 
     assert torch.equal(first.vector[KEY], second.vector[KEY])

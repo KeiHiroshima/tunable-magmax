@@ -98,6 +98,11 @@ def mask_and_merge_by_weights(task_vectors, weights_each_task, *, seed):
     a different one in a run that resumed after four finished targets. Callers
     pass a seed derived from the run seed and the target environment, so a
     given (run, target) always merges to the same model.
+
+    A task that has reached its budget no longer competes for the elements
+    others give up, so that fewer elements are left to the final random fill
+    (docs/random_assignment_fix_plan.md). That fill is what num_unaligned
+    counts; num_params_all counts the elements of the merged (non-frozen) keys.
     """
     assert abs(sum(weights_each_task) - 1) <= 1e-6, (
         f"weights_each_task must sum to 1, got {sum(weights_each_task)}"
@@ -186,12 +191,20 @@ def mask_and_merge_by_weights(task_vectors, weights_each_task, *, seed):
                         # Find the best replacement from prior tasks
                         prior_tensors = all_tensors[:i, ...].flatten(start_dim=1)
 
-                        prior_tensors_at_drop = prior_tensors[:, indices_to_drop]
+                        prior_abs_at_drop = prior_tensors[:, indices_to_drop].abs()
+
+                        # Prior tasks already at their budget do not compete.
+                        # If all of them are, torch.max returns the first
+                        # index: task 1 takes them and gives them up at i == 0.
+                        num_won_each = torch.bincount(
+                            winner_indices.flatten(), minlength=len(task_vectors)
+                        ).tolist()
+                        prior_abs_at_drop[
+                            [j for j in range(i) if num_won_each[j] >= elements_per_task_list[j]]
+                        ] = -1
 
                         # Find new winners from prior tasks
-                        _, new_winners_local = torch.max(
-                            prior_tensors_at_drop.abs(), dim=0
-                        )
+                        _, new_winners_local = torch.max(prior_abs_at_drop, dim=0)
 
                         # Update winner_indices for the dropped positions
                         original_shape_indices = torch.unravel_index(
@@ -225,9 +238,13 @@ def mask_and_merge_by_weights(task_vectors, weights_each_task, *, seed):
                         new_winners_local = torch.zeros_like(indices_to_drop)
                         pool_selected_indices = set()
 
-                        _, winner_indices_local = torch.max(
-                            prior_tensors_at_drop.abs(), dim=0
-                        )
+                        # Only the tasks short of their budget compete, and each
+                        # leaves once its turn is over (j below counts down), so
+                        # task j is compared with the needy tasks 2..j+2 only.
+                        abs_at_drop = prior_tensors_at_drop.abs()
+                        abs_at_drop[
+                            [j for j, need in enumerate(num_elements_needed) if need <= 0]
+                        ] = -1
                         # winner_indices_local and j index are relative task_id: task2=0,...,taskN=N-2
 
                         num_actual_aligned = [
@@ -238,6 +255,7 @@ def mask_and_merge_by_weights(task_vectors, weights_each_task, *, seed):
                             reversed(num_elements_needed),
                         ):
                             if num_needed > 0:
+                                _, winner_indices_local = torch.max(abs_at_drop, dim=0)
                                 candidates_indices = torch.where(
                                     winner_indices_local == j
                                 )[0]
@@ -258,29 +276,15 @@ def mask_and_merge_by_weights(task_vectors, weights_each_task, *, seed):
                                     selected_indices = candidates_indices[
                                         perm_[:num_needed]
                                     ].tolist()
-
-                                    index_drop_local = candidates_indices[
-                                        perm_[num_needed:]
-                                    ].tolist()
                                     num_actual_aligned[j] = num_needed
 
                                 else:
-                                    selected_indices, index_drop_local = (
-                                        candidates_indices.tolist(),
-                                        candidates_indices.tolist(),
-                                    )
+                                    selected_indices = candidates_indices.tolist()
                                     num_actual_aligned[j] = len(selected_indices)
 
-                                # update winner_indices_local at [num_needed:]
-                                prior_tensors_at_drop_local = prior_tensors_at_drop[
-                                    :, index_drop_local
-                                ]
-                                _, winner_indices_local_local = torch.max(
-                                    prior_tensors_at_drop_local.abs(), dim=0
-                                )
-                                winner_indices_local[index_drop_local] = (
-                                    winner_indices_local_local
-                                )
+                                # Task j's turn is over: what it left goes to
+                                # the next needy task down at the next turn.
+                                abs_at_drop[j] = -1
 
                                 new_winners_local[selected_indices] = (
                                     j + 1
