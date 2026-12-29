@@ -69,4 +69,10 @@ def test_mask_and_merge_by_weights_on_t5_task_vectors(tmp_path):
     )
 
     assert torch.allclose(merged_tv.vector[KEY], task_vectors[0].vector[KEY], atol=1e-6)
-    assert num_params_all == sum(v.numel() for v in task_vectors[0].vector.values())
+    # Only the merged keys count: the frozen tied embedding is never merged.
+    assert num_params_all == sum(
+        v.numel()
+        for k, v in task_vectors[0].vector.items()
+        if not all(torch.all(tv.vector[k] == 0) for tv in task_vectors)
+    )
+    assert num_params_all < sum(v.numel() for v in task_vectors[0].vector.values())

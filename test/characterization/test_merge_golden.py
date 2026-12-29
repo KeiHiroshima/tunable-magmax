@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 import torch
 
-from conftest import build_synthetic_task_vectors
+from conftest import SYNTHETIC_KEYS, build_synthetic_task_vectors
 from src.merging.task_vectors import (
     mask_and_merge_by_weights,
     merge_max_abs,
@@ -128,6 +128,16 @@ def test_masked_merge_allocates_exactly_the_requested_element_counts():
         for tv in task_vectors:
             came_from_some_task |= tensor == tv.vector[key]
         assert torch.all(came_from_some_task), f"{key} has values from no task vector"
+
+
+def test_masked_merge_counts_only_merged_keys():
+    """num_params_all is the denominator of the random-assignment share, so it
+    must not count keys that are never merged (all-zero task vectors)."""
+    _, _, num_params_all = mask_and_merge_by_weights(
+        build_synthetic_task_vectors(), MASKED_WEIGHTS, seed=MASKED_SEED
+    )
+    merged_keys = {k: s for k, s in SYNTHETIC_KEYS.items() if not k.startswith("frozen")}
+    assert num_params_all == sum(torch.Size(s).numel() for s in merged_keys.values())
 
 
 def test_single_task_vector_is_returned_unchanged():

@@ -107,9 +107,8 @@ def mask_and_merge_by_weights(task_vectors, weights_each_task, *, seed):
         num_unaligned_accum_dict = {
             f"task_{i + 1}": 0 for i in range(len(task_vectors))
         }
-        num_params_all = sum(
-            [task_vectors[0].vector[key].numel() for key in task_vectors[0].vector]
-        )
+        # Only the keys that are merged: frozen keys are skipped below.
+        num_params_all = 0
 
         for _, key in enumerate(task_vectors[0].vector):
             num_elements = task_vectors[0].vector[key].numel()
@@ -117,6 +116,7 @@ def mask_and_merge_by_weights(task_vectors, weights_each_task, *, seed):
             if is_freezed_parameter([tv.vector[key] for tv in task_vectors]):
                 new_vector[key] = torch.zeros_like(task_vectors[0].vector[key])
                 continue
+            num_params_all += num_elements
 
             elements_per_task_list = [
                 int(num_elements * weight) for weight in weights_each_task

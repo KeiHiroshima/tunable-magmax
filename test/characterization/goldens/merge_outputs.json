@@ -149,7 +149,7 @@
       1.2315
     ]
   },
-  "masked_magmax_with_targetdata__num_params_all": 40,
+  "masked_magmax_with_targetdata__num_params_all": 36,
   "masked_magmax_with_targetdata__num_unaligned": {
     "task_1": 0,
     "task_2": 0,
