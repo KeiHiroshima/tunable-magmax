@@ -1,161 +1,174 @@
-# 再実験の計画（ランダム割り当ての修正と評価の前処理）
+# 再実験の計画（ランダム割り当ての修正）
 
-ランダム割り当ての修正と評価の前処理の変更を受けて、論文に載せる結果を出し直すための計画である。
+ランダム割り当ての修正（[random_assignment_fix_plan.md](random_assignment_fix_plan.md)）を受けて、論文に載せる結果を出し直すための計画である。
+評価の前処理の変更（`val_preprocess` への統一）は別のブランチに分け、まず**評価の前処理を変えない状態**で、修正だけの影響を出す。
 学習はやり直さず、既存のチェックポイントからマージと評価だけを行う。
 
-- 作成：2026-12-31
-- 状態：計画（未実行）。設定ファイルと NLP の準備スクリプト（§4.1）は未作成
-- コード：`fix/masked-magmax-budget` の `da3c514` 以降（両マシンで同じコミットを使う）
-- 関連
-  - [random_assignment_fix_plan.md](random_assignment_fix_plan.md)：ランダム割り当ての修正
-  - [additional_experiments_plan.md](additional_experiments_plan.md)：前回の再実験（C1〜C7、R1〜R4、N1）。資源、準備、起動の方法はこの文書と同じ。決定 D6（評価の前処理はそのまま）はこの計画で置き換える
+- 作成：2026-12-31（同日に、前処理を分ける方針で全面改訂）
+- 状態：計画（未実行）。ブランチの整理（§2）、設定ファイル、NLP の準備スクリプト（§5.1）は未着手
+- 関連：[additional_experiments_plan.md](additional_experiments_plan.md)（前回の再実験 C1〜C7、R1〜R4、N1。資源、準備、起動の方法はこの文書と同じ）
 
-## 1. やり直す理由と範囲
-
-| 変更 | 影響する結果 |
-|---|---|
-| ランダム割り当ての修正（`mask_and_merge_by_weights`） | Tunable MAGMAX のすべて（画像・NLP） |
-| 評価の前処理を `val_preprocess` に統一（`src/eval.py`） | 画像のターゲットデータの評価すべて（**全手法**）。Cos・MMD・OT の重みも変わる |
-| NLP の比率を `["1/3", "1/3", "1/3"]` に（target 11〜15） | NLP の target 11〜15（全手法） |
-
-- **やり直さないもの**
-  - 学習：チェックポイントはそのまま使う
-  - NLP の Tunable MAGMAX 以外の手法の、target 11〜15 以外の結果
-  - NLP の Average Accuracy（全テストセットでの評価）：ターゲット環境によらない
-- **要判断**：α の図（図 3。ICPR 版の結果を流用中）。§6 を参照
-
-## 2. 決定事項
+## 1. 方針
 
 | # | 決定 |
 |---|---|
-| E1 | 両マシンで `fix/masked-magmax-budget` の同じコミットを使う。起動前にコミットしていない変更がないことを確かめる |
-| E2 | 前の結果 `logs/results-nn/` を `logs/results-nn-v1/` に名前を変えて残し、新しい結果を `logs/results-nn/` に書く。集計スクリプトと文書のパスは変えずに済む。`alpha_icpr/`（ICPR 版の α）は新しい側にコピーし直す |
-| E3 | NLP は、新しいベースのディレクトリ `/mnt/ssd/KeiHiroshima/tunable_magmax_nn2` で行う。NLP の結果はチェックポイントの横に書かれるので、チェックポイントはシンボリックリンクで並べる。やり直さない結果（E3'）だけを前の場所からコピーしておく |
-| E3' | コピーするもの：Tunable MAGMAX 以外の手法の、target 11〜15 以外の JSON と、全テストセットの評価の JSON。コピーした環境は飛ばされ、足りない分だけが評価される |
-| E4 | 分担は前回と同じ。zeus01 は CIFAR-100、zeus03 は ImageNet-R と NLP |
-| E5 | 優先度：主の比較（Label・OT、全手法）→ M の実験 → Cos・MMD。主の表の結果を先にそろえる |
+| P1 | 評価の前処理の変更（`da3c514`）を `fix/masked-magmax-budget` から外し、別のブランチ `fix/eval-val-preprocess` に分ける。再実験は前処理を変えない状態（学習用の前処理）で行う |
+| P2 | 画像の主の比較で使う類似度は、Label と **Cos**（`cosine_embedded`）とする。OT と MMD は類似度の比較（表 7）だけに使う |
+| P3 | 両マシンとも GPU 0〜2 の 3 枚を使う |
+| P4 | α の図（図 3）は ICPR 版の結果のままとする |
+| P5 | 変わらない結果は前回のものを使う。前回の結果を `logs/results-nn-v1/` に名前を変えて残し、Tunable MAGMAX 以外を `logs/results-nn/` にコピーしてから、Tunable MAGMAX だけを実行する。集計スクリプトと文書のパスは変えずに済む |
 
-## 3. 実験
+## 2. 前処理の変更を分けることの実現可能性
 
-共通の設定（前回の §3.1 と同じ。前処理だけが変わる）：ViT-B/16（QuickGELU）、`MAGMAX_BASE_DIR=/mnt/ssd/KeiHiroshima/tunable_magmax_qg`、`results_root=logs/results-nn`、タスク順序 A、seed 3〜5、T = 5・20・50、λ = 0.5、`target_config=target_data_config`、変種は `full` と `lora-reuse` で、すべて `merge_only_variants` とする。
+**可能である。** 前処理の変更は 1 コミット（`da3c514`：`src/eval.py` の 1 行とコメント、テストの 1 行）だけで、ほかの修正と独立している。
 
-手法の略記：基本 = `finetune random_mix average magmax masked_magmax_with_targetdata`、TIES 系 = `ties weighted_ties_with_targetdata`。
+- **やり方**
+  1. `fix/masked-magmax-budget` で `git revert da3c514` を行う。履歴を書き換えないので、push 済みのブランチでも安全
+  2. その上に `fix/eval-val-preprocess` を作り、`da3c514` を `cherry-pick` する。このブランチは「ランダム割り当ての修正 + 前処理の変更」になる
+- **前処理を戻したときに変わらない結果**：Tunable MAGMAX 以外の手法（Baseline、Random Mix、Average、TIES、MAGMAX、Tunable TIES）は、実装もターゲットデータの読み方も前回と同じなので、前回の結果をそのまま使える。前回の結果はすべての設定・類似度で揃っている（2026-12-31 に件数を確認。T=5・20 は 78 件、T=50 は 75 件）
+- **注意**：学習用の前処理では評価に乱数が入る。同じマージを評価し直しても、1 環境あたり平均 0.19〜0.58 ポイント、最大 1.44 ポイント違う（[random_assignment_fix_plan.md](random_assignment_fix_plan.md) §7）。修正前後の比較は、26 環境 × 3 seed の平均で行う
+- **前処理の影響の切り分け**：§4 の Q1 で、同じマージを両方の前処理で評価して差を測る。前処理を変えるかどうかは、Q1 の結果を見て決める
 
-### zeus03：NLP と ImageNet-R（GPU 0〜2）
+## 3. 再実験の範囲
 
-| # | 設定ファイル（作る） | 中身 | ジョブ | GPU 時間 |
-|---|---|---|---|---|
-| N2 | `scripts/nlp/experiments/rerun_nn2.sh` | `MAGMAX_BASE_DIR=/mnt/ssd/KeiHiroshima/tunable_magmax_nn2`、`variants="t5-base:full t5-base:lora-reuse t5-large:lora-reuse"`、`finetune=0`、全 7 手法、`orders_LSB="4 5 6"`、seed 3〜5、`target_config=target_data_config_lsb`、`gpu_ids="1 2"` | 27 | 10〜20 |
-| R5 | `imagenetr_nn2_main` | 基本、`labels ot_embedded`。段階なし（T=50 の全パラも 3 並列。R1 と同じ） | 18 | 約 43 |
-| R6 | `imagenetr_nn2_ties` | TIES 系、`labels ot_embedded`。段階 small（T=20・5、`heavy_jobs='full 20' heavy_workers=2`）と large（T=50、`gpu_ids="0 1 2" heavy_jobs='full 50' heavy_workers=1`） | 18 | 約 28 |
-| R7 | `imagenetr_nn2_similarity` | `masked_magmax_with_targetdata`、`cosine_embedded mmd_embedded`。段階なし | 18 | 約 47 |
-| R8 | `imagenetr_nn2_similarity_ties` | `weighted_ties_with_targetdata`、`cosine_embedded mmd_embedded`。段階は R6 と同じ | 18 | 約 38 |
+| 変更 | 影響する結果 | やり直すもの |
+|---|---|---|
+| ランダム割り当ての修正 | Tunable MAGMAX のすべて（画像・NLP） | 画像：Tunable MAGMAX の全設定 × 4 つの類似度。NLP：Tunable MAGMAX の全環境 |
+| NLP の比率を `["1/3", "1/3", "1/3"]` に（target 11〜15） | NLP の target 11〜15 の全手法 | NLP：Tunable MAGMAX 以外の 6 手法の target 11〜15 |
 
-### zeus01：CIFAR-100（GPU 0〜2）
+- **やり直さないもの**
+  - 学習：チェックポイントはそのまま使う
+  - 画像の Tunable MAGMAX 以外の手法：前回の結果を使う（§2）
+  - NLP の Tunable MAGMAX 以外の手法の、target 11〜15 以外の結果と、Average Accuracy（全テストセットでの評価）
+  - α の図（P4）
 
-| # | 設定ファイル（作る） | 中身 | ジョブ | GPU 時間 |
-|---|---|---|---|---|
-| C8 | `cifar_nn2_main` | 基本、`labels ot_embedded`。段階なし | 18 | 約 29 |
-| C9 | `cifar_nn2_ties` | TIES 系、`labels ot_embedded`。段階は R6 と同じ | 18 | 約 19 |
-| C10 | `cifar_nn2_num_tasks` | `variants=full`、`n_splits_list=20`、`target_config=target_data_config_split20`、`magmax masked_magmax_with_targetdata`、`labels ot_embedded cosine_embedded`、`results_prefix=ablation_num_tasks` | 3 | 約 5 |
-| C11 | `cifar_nn2_similarity` | R7 と同じ（CIFAR-100） | 18 | 約 25 |
-| C12 | `cifar_nn2_similarity_ties` | R8 と同じ（CIFAR-100） | 18 | 約 20 |
+## 4. 実験
 
-- **TIES 系を分ける理由**：全パラの T=50 の TIES は約 216 GB のメモリを使うので、1 つずつしか動かせない（`heavy_jobs`）。基本の手法と Tunable MAGMAX をこれと分けると、T=50 の全パラも 3 並列で動かせる。前回の R4 は、これを分けなかったので、T=50 の段階を GPU 1 枚で 2 日かけて動かした
-- **経過時間の見込み**：zeus03 は約 170 GPU 時間で 2.5〜3 日。zeus01 は約 100 GPU 時間で 1.5〜2 日。見積もりの根拠は付録 A
-- **調整**：zeus01 が先に終わったら、zeus03 で未着手の ImageNet-R の LoRA reuse のジョブ（R7・R8）を zeus01 に移す。adapter（約 260 MB）とデータ（`imagenet-r`、`imagenet-r_subsets`）をコピーし、seed 単位で分ける
+画像の共通の設定（前回の §3.1 と同じ）：ViT-B/16（QuickGELU）、`MAGMAX_BASE_DIR=/mnt/ssd/KeiHiroshima/tunable_magmax_qg`、`MAGMAX_DATA_DIR=/mnt/ssd/KeiHiroshima/data`、`results_root=logs/results-nn`、タスク順序 A、seed 3・4・5、λ = 0.5、ターゲットデータ数は T = 5 / 20 / 50 で 1000 / 500 / 200、タスクごとの学習データは 500 件、`gpu_ids="0 1 2"`、`first_core=0`、`cores_per_worker=8`。学習済みのチェックポイントを使うので、どの実験も `merge_only_variants` を `variants` と同じにする。
 
-## 4. 手順
+ジョブは（変種、T、seed）の組で、1 ジョブが下の手法と類似度をすべて順に実行する。
 
-### 4.1 実装（zeus03。計画の承認後）
+### 4.1 本番（`fix/masked-magmax-budget`、学習用の前処理）
 
-1. §3 の設定ファイル 9 個を `scripts/{vision,nlp}/experiments/` に作る。前回の設定ファイル（`imagenetr_lora_reuse.sh` など）を写し、`merge_fns`・`similarity_metrics`・段階・`log_dir` だけを変える
-2. NLP のベースのディレクトリを作るスクリプトを作る（E3・E3'）。チェックポイントと adapter のファイルはリンク、E3' の JSON はコピー
-3. `dry_run=1` で、各実験のジョブの一覧を確かめる
-4. テストを通してコミットし、push する
+| # | マシン | 設定ファイル（作る） | 対象 | 手法と類似度 | ジョブ | GPU 時間 | 結果 |
+|---|---|---|---|---|---|---|---|
+| N2 | zeus03 | `scripts/nlp/experiments/rerun_nn2.sh` | NLP の LSB（Order 4・5・6、seed 3・4・5）。t5-base の全パラ、t5-base の LoRA reuse、t5-large の LoRA reuse。学習はしない（`finetune=0`）。`MAGMAX_BASE_DIR=/mnt/ssd/KeiHiroshima/tunable_magmax_nn2`（§5.1）、`target_config=target_data_config_lsb`、`epochs=1` | Tunable MAGMAX（全 26 環境）。Baseline、Random Mix、Average、TIES、MAGMAX、Tunable TIES（target 11〜15 だけ。ほかの環境はコピー済みの結果で飛ばされる） | 27 | 10〜20（推定） | チェックポイントの横（§5.5 でコピー） |
+| R5 | zeus03 | `imagenetr_nn2_main` | ImageNet-R、全パラと LoRA reuse、T = 50・20・5 | Tunable MAGMAX、Label と Cos | 18 | 約 27 | `full/`、`lora-reuse/` |
+| R6 | zeus03 | `imagenetr_nn2_similarity` | R5 と同じ | Tunable MAGMAX、OT と MMD | 18 | 約 49 | 同上 |
+| C8 | zeus01 | `cifar_nn2_main` | CIFAR-100、全パラと LoRA reuse、T = 50・20・5 | Tunable MAGMAX、Label と Cos | 18 | 約 17 | `full/`、`lora-reuse/` |
+| C9 | zeus01 | `cifar_nn2_num_tasks` | CIFAR-100、全パラ、T = 20。`target_config=target_data_config_split20`（M = 1〜20 の 18 環境）、`results_prefix=ablation_num_tasks` | Tunable MAGMAX、Label と Cos | 3 | 約 2 | `ablation_num_tasks/full/` |
+| C10 | zeus01 | `cifar_nn2_similarity` | C8 と同じ | Tunable MAGMAX、OT と MMD | 18 | 約 30 | `full/`、`lora-reuse/` |
 
-### 4.2 準備
+- **段階を分けない**：Tunable MAGMAX は、全パラの T=50 でも 3 並列で動く（前回の R1・C1 で確認済み）。メモリを多く使う TIES 系は今回は実行しない
+- **経過時間の見込み**：zeus03 は約 90 GPU 時間で約 1.5 日、zeus01 は約 50 GPU 時間で約 1 日。見積もりの根拠は付録 A
+- **調整**：zeus01 が先に終わったら、zeus03 で未着手の R6 の LoRA reuse のジョブを zeus01 に移す。adapter（約 260 MB）とデータ（`imagenet-r`、`imagenet-r_subsets`、約 2 GB）をコピーし、seed 単位で分ける
+
+### 4.2 前処理の影響の切り分け（`fix/eval-val-preprocess`、`val_preprocess`）
+
+| # | マシン | 対象 | 手法と類似度 | ジョブ | GPU 時間 | 結果 |
+|---|---|---|---|---|---|---|
+| Q1 | zeus03（ImageNet-R）、zeus01（CIFAR-100） | 全パラ、T = 5、seed 3、全 26 環境。`results_root=logs/results-val-check`（本番の結果と混ぜない） | Baseline、MAGMAX、Tunable MAGMAX（Label と Cos） | 各 1 | 各 1〜2 | `logs/results-val-check/` |
+
+- **比べるもの**：同じ実装のマージを、学習用の前処理（R5・C8 と前回の Baseline・MAGMAX）と `val_preprocess`（Q1）で評価した精度の差。26 環境の平均と、環境ごとの差の分布を見る
+- **起動**：R5・C8 の T=5・seed 3 のジョブが終わってから、空いた GPU で実行する。設定ファイルは作らず、`bash scripts/vision/merge_comparison.sh` に環境変数を渡して 1 回だけ実行する
+- **前処理を変えることにした場合**：画像のターゲットデータの評価が全手法で変わるので、`fix/eval-val-preprocess` で画像の全手法をやり直す。規模は約 270 GPU 時間（zeus03 約 170、zeus01 約 100）。対象は、CIFAR-100 と ImageNet-R の全パラと LoRA reuse の T = 5・20・50、seed 3〜5 で、全手法（Baseline、Random Mix、Average、TIES、MAGMAX、Tunable MAGMAX と Tunable TIES の 4 つの類似度）と M の実験。NLP は前処理と関係ない
+
+## 5. 手順
+
+### 5.1 実装（zeus03）
+
+1. §2 のブランチの整理（revert と、`fix/eval-val-preprocess` の作成）
+2. §4.1 の設定ファイル 6 個を `scripts/{vision,nlp}/experiments/` に作る。前回の設定ファイル（`imagenetr_lora_reuse.sh`、`cifar_qg_num_tasks.sh`、`lora_reuse_baselines.sh` など）を写し、`merge_fns`・`similarity_metrics`・`gpu_ids`・`log_dir` を変える
+3. NLP のベースのディレクトリを作るスクリプトを作る。NLP の結果はチェックポイントの横に書かれるので、チェックポイントと adapter はシンボリックリンクで並べる。Tunable MAGMAX 以外の 6 手法について、target 11〜15 以外の結果の JSON と、全テストセットの評価の JSON を前の場所からコピーする
+4. `dry_run=1` で各実験のジョブの一覧を確かめ、テストを通してコミットし、push する
+
+### 5.2 準備
 
 ```bash
 # 両マシン
 cd ~/tunable-magmax
 git status                       # コミットしていない変更がないこと
 git fetch && git switch fix/masked-magmax-budget && git pull && uv sync
-mv logs/results-nn logs/results-nn-v1          # E2
-# zeus03 だけ：ICPR 版の α を戻す
-mkdir -p logs/results-nn/vision/ViT-B-16/sequential_finetuning/class_incremental
-cp -a logs/results-nn-v1/vision/ViT-B-16/sequential_finetuning/class_incremental/alpha_icpr \
-      logs/results-nn/vision/ViT-B-16/sequential_finetuning/class_incremental/
+mv logs/results-nn logs/results-nn-v1
+rsync -a --exclude 'masked_magmax_with_targetdata/' logs/results-nn-v1/ logs/results-nn/   # P5
 ```
 
 - zeus01：`bash scripts/vision/setup_base_dir.sh zeus01` が `result: ready` を出すこと
-- zeus03：NLP のベースのディレクトリを作る（4.1 の 2）。ImageNet-R のサブセットの確認（`uv run python -m src.datasets.prepare_imagenetr --check_variants ""` が `ready`）
+- zeus03：NLP のベースのディレクトリを作る（5.1 の 3）。ImageNet-R のサブセットを確かめる（`uv run python -m src.datasets.prepare_imagenetr --check_variants ""` が `ready`）
 
-### 4.3 試運転（各マシンの最初のジョブで確かめる）
+### 5.3 試運転（各マシンの最初のジョブで確かめる）
 
-本番の最初の実験（zeus03 は N2 と R5、zeus01 は C8）を起動し、T=5・seed 3 のジョブが終わった時点で確かめる。満たさなければ止めて、`logs/results-nn/` の該当部分を消してから直す。
+N2、R5、C8 を起動し、最初のジョブが終わった時点で確かめる。満たさなければ止め、`logs/results-nn/` のその部分を消してから直す。
 
-1. ログにエラーがなく、結果の JSON が 26 環境ぶんある
-2. 結果の JSON が意図どおり：`weights_each_task` の合計が 1、`num_unaligned` のタスク 1 と重みが 0 のタスクが 0、`num_params_all` が ViT の全パラで 86,192,640
-3. 決定性：1 環境を別の results root で評価し直し、精度と重みが一致する（2026-12-31 の確認と同じ。付録 B）
-4. NLP：target 11〜15 の重みが [1/3, 1/3, 1/3]、E3' でコピーした環境が飛ばされている
+1. ログにエラーがなく、Tunable MAGMAX の結果の JSON が環境の数（26 か 25）だけある
+2. 結果の JSON の値が意図どおりである
+   - `weights_each_task` の合計が 1
+   - `num_unaligned` のタスク 1 と、重みが 0 のタスクが 0
+   - `num_params_all` が ViT の全パラで 86,192,640
+3. NLP：target 11〜15 の重みが [1/3, 1/3, 1/3] で、コピーした環境が飛ばされている
 
-### 4.4 本番の順番
+### 5.4 本番の順番
 
 | マシン | 順番 | コマンド |
 |---|---|---|
-| zeus03 | N2 → R5 → R6 → R7 → R8 | N2 を `bash scripts/nlp/launch_experiment.sh rerun_nn2` で起動し、終わってから `bash scripts/vision/launch_chain.sh imagenetr_nn2_main imagenetr_nn2_ties imagenetr_nn2_similarity imagenetr_nn2_similarity_ties` |
-| zeus01 | C8 → C9 → C10 → C11 → C12 | `bash scripts/vision/launch_chain.sh cifar_nn2_main cifar_nn2_ties cifar_nn2_num_tasks cifar_nn2_similarity cifar_nn2_similarity_ties` |
+| zeus03 | N2 → R5 → R6（R5 の T=5・seed 3 の後に Q1） | `bash scripts/nlp/launch_experiment.sh rerun_nn2` が終わってから `bash scripts/vision/launch_chain.sh imagenetr_nn2_main imagenetr_nn2_similarity` |
+| zeus01 | C8 → C9 → C10（C8 の T=5・seed 3 の後に Q1） | `bash scripts/vision/launch_chain.sh cifar_nn2_main cifar_nn2_num_tasks cifar_nn2_similarity` |
 
-- N2 は GPU 1・2 だけを使う。GPU 0 で R5 を並行して動かしてもよい（R5 の `gpu_ids` を一時的に `0` にする）
-- 終わったら各実験の `<log_dir>/status`（段階のある実験は `status.<段階>`）に `FAILED` がないことを確かめる
+- 終わったら各実験の `<log_dir>/status` に `FAILED` がないことを確かめる
 
-### 4.5 結果の回収
+### 5.5 結果の回収
 
-前回の §3.7 と同じ。zeus01 の `logs/results-nn/vision/` と `logs/runs/vision/` を zeus03 に `rsync` し、NLP の JSON を `/mnt/ssd/KeiHiroshima/tunable_magmax_nn2/checkpoints/.../LSB*/` から `logs/results-nn/nlp/` にコピーする。その後、集計（[results_nn_summary.md](results_nn_summary.md) の手順）をやり直し、`logs/README.md` の索引を更新する。
+前回の §3.7 と同じ。zeus01 の `logs/results-nn/vision/` と `logs/runs/vision/` を zeus03 に `rsync` する。NLP の JSON は `/mnt/ssd/KeiHiroshima/tunable_magmax_nn2/checkpoints/.../LSB*/` から `logs/results-nn/nlp/` にコピーする。その後、集計（[results_nn_summary.md](results_nn_summary.md) の手順）をやり直し、`logs/README.md` の索引を更新する。
 
-## 5. 結果と論文の表の対応
+## 6. 結果と論文の表の対応
 
-| 論文 | 使う結果 |
-|---|---|
-| 表 2・3・付録（全パラ） | C8・C9、R5・R6 の `full/` |
-| 表 4（LoRA reuse） | C8・C9、R5・R6 の `lora-reuse/` |
-| 表 5（NLP） | N2 |
-| 表 6（分析。ランダム割り当てを含む） | C8・C9、R5・R6 |
-| 表 7（類似度の比較） | C8・R5（Label・OT）と C11・C12・R7・R8（Cos・MMD） |
-| 図 4（M） | C10 |
-| 図 3（α） | 要判断（§6） |
+| 論文 | Tunable MAGMAX | ほかの手法 |
+|---|---|---|
+| 表 2・3・付録（全パラ。Label と Cos） | R5・C8 の `full/` | 前回（C1〜C4、C6、R1〜R4） |
+| 表 4（LoRA reuse。Label と Cos） | R5・C8 の `lora-reuse/` | 前回 |
+| 表 5（NLP） | N2 | 前回と N2（target 11〜15） |
+| 表 6（分析。ランダム割り当てを含む） | R5・C8 | 前回 |
+| 表 7（類似度の比較。Label、Cos、OT、MMD） | R5・R6・C8・C10 | 前回 |
+| 図 4（M。MAGMAX、Label、Cos） | C9 | 前回（C5 の MAGMAX） |
+| 図 3（α） | ICPR 版（P4） | ICPR 版 |
 
-## 6. 未決事項
+## 7. 未決事項
 
-1. **α の図（図 3）**：ICPR 版の結果（前の Tunable MAGMAX、学習用の前処理）を流用している。前処理と実装が違うことを注に書いて流用するか、CIFAR-100 の全パラでマージし直すか（α ごとのマージ。マージだけ）
+1. **前処理を変えるかどうか**：Q1 の結果を見て決める（§4.2）
 2. **NLP の t5-large の LoRA（タスクごと）**：論文の表 5 にない設定なので、やり直しの範囲に入れていない
-3. **見積もりの不確かさ**：C6・C7（CIFAR-100 の Cos・MMD）の実行の記録を受け取っていないので、C11・C12 の時間は ImageNet-R からの推定
+3. **見積もりの不確かさ**：C6・C7（CIFAR-100 の Cos・MMD）の実行の記録を受け取っていないので、C8・C10 の LoRA reuse の時間は推定
 
 ## 付録 A. 見積もりの根拠
 
-前回の実行の記録（`logs/runs/{vision,nlp}/<実験>/runner.log`）の、ジョブの開始から終了までの時間の合計（GPU 時間）。
+前回の実行の記録（`logs/runs/vision/<実験>/runner.log`）から求めた、ジョブ 1 つあたりの所要時間の中央値をもとにした。
 
-| 前回 | 中身 | GPU 時間 | 今回の対応 |
-|---|---|---|---|
-| R1 | 学習＋基本（Random Mix・Average なし）、Label・OT | 47.6（学習を約 11 と見て、マージは約 37） | R5 |
-| R3 | Random Mix・Average | 6.1 | R5 |
-| R2 | TIES 系、Label・OT | 27.7 | R6 |
-| R4 | Tunable MAGMAX・Tunable TIES、Cos・MMD | 85.0（R1・R2 の比から、Tunable MAGMAX 約 47、Tunable TIES 約 38 に分けた） | R7・R8 |
-| C1 | 学習（全パラ）＋基本、Label・OT | 38.4（学習を約 13 と見て、マージは約 25） | C8 |
-| C3 | Random Mix・Average | 3.8 | C8 |
-| C2 | TIES 系、Label・OT | 19.0 | C9 |
-| C5 | M の実験（MAGMAX、Label・OT） | 3.8（Cos を足して約 5） | C10 |
-| C4 | 全パラの Tunable MAGMAX、Cos・MMD | 17.5（LoRA reuse を足して約 25） | C11 |
-| — | — | — | C12：C11 の約 0.8 倍と見た |
-| tunable_ties（NLP） | t5-base 全パラの Tunable TIES | 1 ジョブ約 9 分 | N2：Tunable MAGMAX は同程度、LoRA reuse と t5-large は数倍と見た |
+- **CIFAR-100 の全パラ**
+  - Tunable MAGMAX の 1 回のマージ（分）：Label は T = 5 / 20 / 50 で 10 / 16 / 22（[additional_experiments_plan.md](additional_experiments_plan.md) 付録 B）
+  - Cos・MMD は、C4（Cos と MMD）のジョブの中央値の半分として 16 / 47 / 108
+  - OT は 28 / 62 / 125
+- **CIFAR-100 の LoRA reuse**：Label は 7 / 7 / 7、OT は 14 / 33 / 69。Cos・MMD は、全パラの Cos と OT の比を OT に掛けて 8 / 25 / 59
+- **ImageNet-R**：前回、zeus03 の ImageNet-R のマージは、CIFAR-100 の見積もりの 1.5〜1.8 倍かかったので、CIFAR-100 の 1.65 倍とした
+- **合計**
+  - C8：1 seed あたり 332 分 × 3 = 約 17 時間
+  - C10：594 分 × 3 = 約 30 時間
+  - C9：T=20 の Label と Cos、18 環境で約 2 時間
+  - R5：17 × 1.65 = 約 27 時間
+  - R6：30 × 1.65 = 約 49 時間
+- **N2**：t5-base の全パラの Tunable TIES（全 26 環境）が 1 ジョブ約 9 分だった。Tunable MAGMAX も同程度とみて、LoRA reuse と t5-large は数倍とした（推定）
+- **Q1**：CIFAR-100-5 の全パラの Baseline、MAGMAX、Tunable MAGMAX（Label と Cos）は、合わせて約 40 分。ImageNet-R はその 1.65 倍
 
 ## 付録 B. 前処理の変更の確認（2026-12-31、zeus03）
 
-- **設定**：ImageNetR-5 の全パラ、seed 3、target 1・6 で、MAGMAX（Label）と Tunable MAGMAX（OT）を 2 回ずつ評価した
+- **設定**：ImageNetR-5 の全パラ、seed 3、target 1・6 で、MAGMAX（Label）と Tunable MAGMAX（OT）を `val_preprocess` で 2 回ずつ評価した
 - **決定性**：精度、OT の重み、`num_unaligned` が 2 回で完全に一致した
 - **前の結果（学習用の前処理）との差**
   - MAGMAX：target 1 が 86.7% → 84.9%、target 6 が 85.0% → 83.8%
   - Tunable MAGMAX（OT）：86.0% → 85.8%、86.1% → 86.3%。ランダム割り当ての修正も含む
-  - ImageNet-R の画像は正方形でないものが多い。学習用の前処理は画像のほぼ全体を 224×224 に縮めるのに対し、`val_preprocess` は短い辺を 224 にしてから中央を切り抜くので、端が欠ける。学習も学習用の前処理で行っているので、評価で精度が少し下がるのはこのためとみられる（確かめてはいない）
-- **出典**：生データは zeus03 の `/tmp/claude-102268977/s/423205424091/scratchpad/val/run{1,2}/`（一時的な置き場所）、前の結果は `logs/results-nn/vision/ViT-B-16/sequential_finetuning/class_incremental/full/ImageNetR-5/taskseq_A/`（E2 の後は `logs/results-nn-v1/` の下）
+  - 2 環境だけで、評価の乱数（1 環境あたり最大 1.44 ポイント）と同じ程度の差なので、まだ結論は出せない。Q1 で確かめる
+  - 考えられる理由（確かめていない）
+    - ImageNet-R の画像は正方形でないものが多い
+    - 学習用の前処理は、画像のほぼ全体を 224×224 に縮める。`val_preprocess` は短い辺を 224 にしてから中央を切り抜くので、端が欠ける
+    - 学習は学習用の前処理で行っている
+- **出典**
+  - 生データ：zeus03 の `/tmp/claude-102268977/s/423205424091/scratchpad/val/run{1,2}/`（一時的な置き場所）
+  - 前の結果：`logs/results-nn/vision/ViT-B-16/sequential_finetuning/class_incremental/full/ImageNetR-5/taskseq_A/`（P5 の後は `logs/results-nn-v1/` の下）

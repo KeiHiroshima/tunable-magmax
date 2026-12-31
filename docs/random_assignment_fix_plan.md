@@ -96,7 +96,7 @@
   - ①・② はマージ結果を変える。Tunable MAGMAX の全結果（vision full・LoRA-reuse・タスク数の比較、NLP）の再実験が要る。
   - NLP の target 11〜15 は、評価の標本が変わるので、すべての手法（ベースライン、Tunable TIES を含む）の再実験が要る（§4）。
 - **やり直し不要**：上記以外のベースラインと Tunable TIES は変わらない。
-- **追記（2026-12-31）**：評価の前処理を `val_preprocess` に統一したので、画像のターゲットデータの評価はすべての手法でやり直す。計画は [rerun_nn2_plan.md](rerun_nn2_plan.md)。
+- **追記（2026-12-31）**：評価の前処理の変更（`val_preprocess`）は別のブランチに分け、まず前処理を変えずに再実験する。計画は [rerun_nn2_plan.md](rerun_nn2_plan.md)。
 
 ## 7. 動作確認の結果（K = 2、2026-12-27）
 
