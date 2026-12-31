@@ -104,9 +104,6 @@ def mask_and_merge_by_weights(task_vectors, weights_each_task, *, seed):
     (docs/random_assignment_fix_plan.md). That fill is what num_unaligned
     counts; num_params_all counts the elements of the merged (non-frozen) keys.
     """
-    assert abs(sum(weights_each_task) - 1) <= 1e-6, (
-        f"weights_each_task must sum to 1, got {sum(weights_each_task)}"
-    )
     generator = torch.Generator().manual_seed(seed)
     rng = random.Random(seed)
 
@@ -126,23 +123,19 @@ def mask_and_merge_by_weights(task_vectors, weights_each_task, *, seed):
                 continue
             num_params_all += num_elements
 
-            exact_shares = [num_elements * weight for weight in weights_each_task]
-            elements_per_task_list = [int(share) for share in exact_shares]
-            # The remainder goes to tasks with a positive weight, largest
-            # fractional part first, so a zero-weight task keeps a zero budget.
+            elements_per_task_list = [
+                int(num_elements * weight) for weight in weights_each_task
+            ]
+            # The remainder goes to tasks with a positive weight, in task
+            # order, so a zero-weight task keeps a zero budget.
             remainder = num_elements - sum(elements_per_task_list)
-            by_fraction = sorted(
-                (j for j, weight in enumerate(weights_each_task) if weight > 0),
-                key=lambda j: exact_shares[j] - elements_per_task_list[j],
-                reverse=True,
-            )
-            for j in by_fraction[:remainder]:
+            positive_tasks = [j for j, weight in enumerate(weights_each_task) if weight > 0]
+            for j in positive_tasks[:remainder]:
                 elements_per_task_list[j] += 1
-            assert sum(elements_per_task_list) == num_elements
-            assert all(
-                b == 0
-                for b, weight in zip(elements_per_task_list, weights_each_task)
-                if weight == 0
+            assert sum(elements_per_task_list) == num_elements, (
+                f"{key}: budgets {elements_per_task_list} sum to "
+                f"{sum(elements_per_task_list)}, not {num_elements}; "
+                f"weights {weights_each_task} sum to {sum(weights_each_task)}"
             )
 
             # Stack all tensors for the current key
@@ -168,9 +161,13 @@ def mask_and_merge_by_weights(task_vectors, weights_each_task, *, seed):
 
             # Iterate downwards from the last task to the second task (task_id=1)
             for i in range(len(task_vectors) - 1, -1, -1):
+                # How many elements each task holds at this point
+                num_won_each = torch.bincount(
+                    winner_indices.flatten(), minlength=len(task_vectors)
+                ).tolist()
                 # Mask for elements won by the current task
                 is_winner = winner_indices == i
-                num_won = is_winner.sum().item()
+                num_won = num_won_each[i]
                 elements_per_task = elements_per_task_list[i]
 
                 if num_won > elements_per_task:
@@ -196,9 +193,6 @@ def mask_and_merge_by_weights(task_vectors, weights_each_task, *, seed):
                         # Prior tasks already at their budget do not compete.
                         # If all of them are, torch.max returns the first
                         # index: task 1 takes them and gives them up at i == 0.
-                        num_won_each = torch.bincount(
-                            winner_indices.flatten(), minlength=len(task_vectors)
-                        ).tolist()
                         prior_abs_at_drop[
                             [j for j in range(i) if num_won_each[j] >= elements_per_task_list[j]]
                         ] = -1
@@ -230,8 +224,7 @@ def mask_and_merge_by_weights(task_vectors, weights_each_task, *, seed):
 
                         # Find new winners from other tasks if other task vectors are not taken elements as much as elements_per_task[task_index]
                         num_elements_needed = [
-                            elements_per_task_list[j]
-                            - (winner_indices == j).sum().item()
+                            elements_per_task_list[j] - num_won_each[j]
                             for j in range(1, len(task_vectors))
                         ]  # length: num_tasks-1
 

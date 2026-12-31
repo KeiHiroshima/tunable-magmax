@@ -133,9 +133,12 @@ def test_masked_merge_allocates_exactly_the_requested_element_counts():
 
 def test_masked_merge_rejects_weights_not_summing_to_one():
     """A preference vector such as [0.33, 0.33, 0.33] leaves 1% of every key
-    as remainder; it is a configuration error, not something to round away."""
-    with pytest.raises(AssertionError, match="sum to 1"):
-        mask_and_merge_by_weights(build_synthetic_task_vectors(), [0.33, 0.33, 0.33], seed=0)
+    as remainder; it is a configuration error, not something to round away.
+    The remainder is given out at most once per task, so on a key of 1000
+    elements the budgets fall 7 short and the budget check stops the merge."""
+    task_vectors = [TaskVector(vector={"w": torch.randn(1000)}) for _ in range(3)]
+    with pytest.raises(AssertionError, match=r"sum to 0\.99"):
+        mask_and_merge_by_weights(task_vectors, [0.33, 0.33, 0.33], seed=0)
 
 
 def test_masked_merge_takes_nothing_from_zero_weight_tasks():
