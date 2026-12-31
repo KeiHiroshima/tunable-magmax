@@ -178,7 +178,10 @@ def evaluate_merged_fts_on_target_data(
     if pretrained_checkpoint is None:
         pretrained_checkpoint = get_zeroshot_checkpoint(args.model)
 
-    preprocess_fn = ImageEncoder(args, keep_lang=True).train_preprocess
+    # Deterministic resize and center crop: the target data serves both the
+    # preference weights and the accuracy, neither of which should depend on a
+    # random crop.
+    preprocess_fn = ImageEncoder(args, keep_lang=True).val_preprocess
 
     dataset = get_dataset(
         args.dataset,
