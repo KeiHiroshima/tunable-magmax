@@ -41,7 +41,7 @@ def stubbed(tmp_path, monkeypatch):
     monkeypatch.setattr(eval_module, "_build_merged_encoder", _build)
     monkeypatch.setattr(eval_module, "load_target_envs", lambda args, n_tasks: iter(envs))
     monkeypatch.setattr(
-        eval_module, "ImageEncoder", lambda args, keep_lang: SimpleNamespace(val_preprocess=None)
+        eval_module, "ImageEncoder", lambda args, keep_lang: SimpleNamespace(train_preprocess=None)
     )
     monkeypatch.setattr(eval_module, "get_dataset", lambda *a, **k: None)
     monkeypatch.setattr(eval_module, "construct_train_subset_each_task", lambda *a, **k: [[0]])
