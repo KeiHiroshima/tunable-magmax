@@ -12,7 +12,8 @@ Schema:
 
     {"dataset_configs": [
         {"num_task_to_be_fetched":   int,    # -1 = every task
-         "ratio_task_to_be_fetched": [float] # [-1] = uniform over the fetched tasks
+         "ratio_task_to_be_fetched": [float | str] # [-1] = uniform over the fetched tasks;
+                                     # a string is a fraction, e.g. "1/3"
          "num_target_data":          int,    # optional; see below
          "variants": [{"target_id": int, "random_seed": int}, ...]}
     ]}
@@ -33,6 +34,7 @@ import json
 import os
 import random
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import Iterator
 
 CONFIG_DIR = "configs"
@@ -64,11 +66,13 @@ def _resolve_n_tasks(raw: int, n_tasks: int) -> int:
     return n_tasks if raw < 0 else raw
 
 
-def _resolve_ratio(raw: list[float], n_fetched: int) -> list[float]:
-    """`[-1]` means "split evenly across the fetched tasks"."""
+def _resolve_ratio(raw: list[float | str], n_fetched: int) -> list[float]:
+    """`[-1]` means "split evenly across the fetched tasks". A string entry is
+    a fraction such as "1/3", which JSON cannot write as a number; the NLP
+    preference vector is this ratio, and Tunable MAGMAX needs it to sum to 1."""
     if raw[0] == -1:
         return [1.0 / n_fetched for _ in range(n_fetched)]
-    return list(raw)
+    return [float(Fraction(r)) if isinstance(r, str) else r for r in raw]
 
 
 def _resolve_num_target_data(config: dict, args) -> int:

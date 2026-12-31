@@ -142,7 +142,8 @@ def column_labels(dataset_configs: list[dict]) -> list[tuple[str, str, list[int]
             columns.append((ALL_TASKS, "uniform", target_ids))
             continue
         k += 1
-        ratio = ", ".join(f"{r:g}" for r in config["ratio_task_to_be_fetched"])
+        # A string entry is a fraction as written in the config, e.g. "1/3".
+        ratio = ", ".join(r if isinstance(r, str) else f"{r:g}" for r in config["ratio_task_to_be_fetched"])
         columns.append((f"D_tar,{k}", f"({ratio})", target_ids))
     return columns
 
