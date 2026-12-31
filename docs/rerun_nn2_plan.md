@@ -1,7 +1,7 @@
 # 再実験の計画（ランダム割り当ての修正）
 
 - 作成：2026-12-31
-- 状態：準備中（§5）。本番は未実行
+- 状態：zeus03 の準備は完了。zeus01 の準備と本番は未実行（§5.4）
 - コード：`fix/masked-magmax-budget`（両マシンで同じコミット）
 
 ## 1. 背景
@@ -102,6 +102,28 @@ bash scripts/nlp/setup_rerun_base_dir.sh      # /mnt/ssd/KeiHiroshima/tunable_ma
 git worktree add ../tunable-magmax-val fix/eval-val-preprocess
 cd ../tunable-magmax-val && uv sync
 ```
+
+Q1 は worktree で、1 組（全パラ、T = 5、seed 3）だけ実行する。zeus01 では `dataset=CIFAR100` にする。
+
+```bash
+cd ../tunable-magmax-val
+MAGMAX_BASE_DIR=/mnt/ssd/KeiHiroshima/tunable_magmax_qg MAGMAX_DATA_DIR=/mnt/ssd/KeiHiroshima/data \
+results_root=logs/results-val-check dataset=ImageNetR n_splits=5 seed=3 gpu_id=0 \
+merge_fns="finetune magmax masked_magmax_with_targetdata" similarity_metrics="labels cosine_embedded" \
+bash scripts/vision/merge_comparison.sh
+```
+
+### 5.4 準備の状況
+
+| 項目 | zeus03 | zeus01 |
+|---|---|---|
+| ブランチ（`fix/masked-magmax-budget`）と `uv sync` | 済み（2026-12-31） | 未 |
+| `logs/results-nn-v1/` への移動とコピー（§5.1） | 済み。JSON 18,213 件のうち、Tunable MAGMAX 以外の 13,445 件をコピーした。NLP の target 11〜15 のコピー（810 件）は、古い結果が残らないように消した | 未 |
+| ImageNet-R のデータとチェックポイント | 済み（`ready`、全パラと LoRA reuse の T = 5・20・50 × seed 3〜5） | — |
+| `setup_base_dir.sh zeus01` | — | 未 |
+| NLP のベースのディレクトリ（§5.2） | 済み。各設定でリンク 135 個、コピーした結果 1,179 件（9 run × 131） | — |
+| Q1 の worktree（§5.3） | 済み | 未 |
+| `dry_run` | 済み（R5・R6・C8〜C10 は各 18 ジョブ（C9 は 3）、N2 は 27 ジョブ） | — |
 
 ## 付録 A. 見積もりの根拠
 
