@@ -60,24 +60,19 @@
   - そのため、遅くとも「足りないタスクの数」周で終わる。
 - **残るもの**：D（候補が多すぎるときのランダムな選択）
 
-## 4. NLP の重み（件数で決める。未実装）
+## 4. NLP の重み（設定に 1/3 と書く）
 
-- **今**：設定の比率をそのまま重みにする（[build_target_weights](../src/nlp/target_data.py#L28)）。target 11〜15 は [0.33, 0.33, 0.33] で、合計が 0.99。①-a のエラーに当たる。
-- **方針**：vision の Labels と同じく、ターゲット環境に含まれる各タスクの件数 ÷ 合計を重みにする。
-- **vision の実装は流用しない**
-  - vision の Labels（[compute_preference_weights](../src/merging/task_vectors.py) と `count_labels`）は、ターゲットデータのラベルが、どのタスクのクラスに含まれるかで数える。クラス順を得るために、vision のデータセットも読み込む。
-  - NLP のタスクは別々のデータセットで、ラベル（yes/no など）はタスク間で重なる。ラベルからはタスクを決められない。一方、各標本がどのタスクから取られたかは、作った時点でわかっている。
-  - 共通にできるのは「件数 ÷ 合計」の 1 行だけで、共通化する価値はない。数え方の規則（ターゲットデータの各タスクの件数で決める）を揃える。
-  - vision は、ターゲットデータの 10% をメタデータとして数え、残りで評価する。NLP にはメタデータの分割がなく、評価に使う標本そのものを数える。
-- **変更**（20 行程度）
-  - [nlp_classification_backend.py](../src/backends/nlp_classification_backend.py)：各タスクの標本（`sample_target_eval_subset`）を、マージの前に 1 度だけ取る。その件数から重みを作り、同じ標本を `_evaluate_on_target_env` に渡す。今は評価の中で標本を取っている。
-  - [target_data.py](../src/nlp/target_data.py)：`build_target_weights` が比率ではなく件数を受け取り、合計で割る。モジュールの説明（「重みは比率そのもの」）も直す。
-  - テスト：`test_nlp_target_data.py` と、`test_nlp_merge_and_evaluate.py` の重みの期待値（[0.8, 0.2]）を、件数から決まる値に直す。
+- **前**：重みは設定の比率そのもの（[build_target_weights](../src/nlp/target_data.py)）。target 11〜15 は [0.33, 0.33, 0.33] で、合計が 0.99。①-a のエラーに当たる。
+- **変更**
+  - `configs/target_data_config_lsb.json` の target 11〜15 を `["1/3", "1/3", "1/3"]` にする。JSON の数値では 1/3 を書けないので、文字列の分数で書く。
+  - [target_env.py](../src/target_env.py) の `_resolve_ratio` が、文字列の分数を数値に直す。
+  - `postprocessing/aggregate_nlp_logs.py` の列名は、書かれたとおり `(1/3, 1/3, 1/3)` にする。
+- **件数で決める案は採らない**：vision の Labels のようにターゲットデータの件数から決める案は、採らなかった。
 - **影響**
-  - target 11〜15 は 1/3 ずつになる（66 件ずつ）。
-  - CB（評価 56 件）と COPA（100 件）が、求める件数に足りない target も変わる（例：(100, 56) 件 → [0.641, 0.359]。今は [0.5, 0.5]）。再実験では 36 件 × 3 設定。
-  - それ以外の target は、件数が比率どおりなので変わらない。
-  - Tunable TIES（NLP）も同じ重みを使うので、変わる target は再実験が要る。
+  - target 11〜15 の評価の標本は、1 タスクあたり round(200 × 0.33) = 66 件から round(200 / 3) = 67 件に変わる。そのため、すべての手法の結果が変わる。
+  - CB（評価 56 件）と COPA（100 件）が求める件数に足りない target では、重みは設定の比率のままで、実際の件数とは合わない（例：(100, 56) 件で [0.5, 0.5]）。
+  - vision の設定（`configs/target_data_config.json` の [0.33, 0.33, 0.33]）は変えない。vision の重みは件数から作るので、合計は 1 になる。設定を変えると、vision のターゲットデータが 330 件から 333 件に変わる。
+- **確認**：t5-base LoRA-reuse（order 4、seed 3）の target 11 で、重みは [1/3, 1/3, 1/3]、評価の標本は (67, 56, 67) 件になり、マージと評価が止まらずに動いた。
 
 ## 5. 確認方法
 
@@ -99,8 +94,8 @@
 
 - **やり直し**
   - ②・①-a・①-b はマージ結果を変える。Tunable MAGMAX の全結果（vision full・LoRA-reuse・タスク数の比較、NLP）の再実験が要る。
-  - §4 で重みが変わる NLP の target は、Tunable TIES も再実験が要る。
-- **やり直し不要**：ベースラインと、vision の Tunable TIES は変わらない。
+  - NLP の target 11〜15 は、評価の標本が変わるので、すべての手法（ベースライン、Tunable TIES を含む）の再実験が要る（§4）。
+- **やり直し不要**：上記以外のベースラインと Tunable TIES は変わらない。
 
 ## 7. 動作確認の結果（K = 2、2026-12-27）
 
