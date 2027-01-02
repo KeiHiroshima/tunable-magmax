@@ -18,10 +18,10 @@ export merge_only_variants="full lora-reuse"
 export n_splits_list="50 20 5"
 export merge_fns="masked_magmax_with_targetdata"
 export similarity_metrics="labels cosine_embedded"
-# All three GPUs, six cores each (cores 6-23; 0-5 are left to others).
+# All three GPUs, seven cores each (cores 3-23; 0-2 are left to others).
 # Tunable MAGMAX fits three at once: its merge on ImageNetR-50 full
 # fine-tuning peaked at 31 GB (2027-01-02).
 export gpu_ids="0 1 2"
-export first_core=6
-export cores_per_worker=6
+export first_core=3
+export cores_per_worker=7
 export log_dir=logs/runs/vision/imagenetr_nn2_main
