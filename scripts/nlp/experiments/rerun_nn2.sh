@@ -17,8 +17,15 @@ export target_config=target_data_config_lsb
 export variants="t5-base:full t5-base:lora-reuse t5-large:lora-reuse"
 export finetune=0
 export merge_fns="finetune random_mix average ties magmax masked_magmax_with_targetdata weighted_ties_with_targetdata"
-# All three GPUs, eight cores each.
+# All three GPUs, six cores each (cores 6-23; 0-5 are left to others).
 export gpu_ids="0 1 2"
-export first_core=0
-export cores_per_worker=8
+export first_core=6
+export cores_per_worker=6
+# Two phases. TIES and Tunable TIES on t5-base full fine-tuning peaked at
+# 128 GB in the tunable_ties experiment, so those jobs run one at a time;
+# the LoRA-reuse jobs (at most 76 GB) run three at once.
+phases=(
+    "full variants='t5-base:full' gpu_ids=0"
+    "reuse variants='t5-base:lora-reuse t5-large:lora-reuse'"
+)
 export log_dir=logs/runs/nlp/rerun_nn2

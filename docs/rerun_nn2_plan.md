@@ -19,7 +19,7 @@
 | P3 | 学習はやり直さない。マージと評価だけを行う |
 | P4 | 変わらない結果は前回のものを使う。画像では Tunable MAGMAX 以外の全手法、NLP では Tunable MAGMAX 以外の手法の target 11〜15 以外 |
 | P5 | 前回の結果は `logs/results-nn-v1/` に名前を変えて残す。新しい `logs/results-nn/` には、まず P4 の結果をコピーし、そこに本番の結果を足す。集計スクリプトと文書のパスは変えない |
-| P6 | 両マシンとも GPU 0〜2 を使う。α の図（図 3）は ICPR 版の結果のままとする |
+| P6 | 両マシンとも GPU 0〜2 を使う。CPU は 1 ジョブ 6 コア（コア 6〜23。0〜5 は他の利用者に空ける）。α の図（図 3）は ICPR 版の結果のままとする |
 
 ## 3. 実験
 
@@ -38,6 +38,10 @@
 | C10 | zeus01 | C8 と同じ | Tunable MAGMAX（OT、MMD） | 18 | 約 30 |
 
 - 経過時間の見込みは、zeus03 が約 1.5 日（約 90 GPU 時間）、zeus01 が約 1 日（約 50 GPU 時間）。根拠は付録 A。
+- **メモリ**：1 ジョブの最大の使用量は次のとおり。N2 は t5-base の全パラを 1 つずつ動かし、LoRA reuse を 3 並列で動かす（2 段階）。
+  - 画像の Tunable MAGMAX：ImageNetR-50 の全パラのマージで 31 GB（2027-01-02 に測定）。3 並列で約 100 GB
+  - NLP の t5-base の全パラ：TIES 系で 128 GB（前回の tunable_ties の記録）
+  - NLP の LoRA reuse：最大 76 GB（同上。t5-large）
 - zeus01 が先に終わったら、R6 の LoRA reuse の未着手分を zeus01 に移す。adapter は約 260 MB、データは約 2 GB。
 
 ### 3.2 前処理の影響の切り分け（`fix/eval-val-preprocess`）
