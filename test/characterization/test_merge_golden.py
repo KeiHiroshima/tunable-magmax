@@ -19,7 +19,8 @@ from pathlib import Path
 import pytest
 import torch
 
-from conftest import build_synthetic_task_vectors
+from conftest import SYNTHETIC_KEYS, build_synthetic_task_vectors
+from src.merging.task_vector import TaskVector
 from src.merging.task_vectors import (
     mask_and_merge_by_weights,
     merge_max_abs,
@@ -128,6 +129,59 @@ def test_masked_merge_allocates_exactly_the_requested_element_counts():
         for tv in task_vectors:
             came_from_some_task |= tensor == tv.vector[key]
         assert torch.all(came_from_some_task), f"{key} has values from no task vector"
+
+
+def test_masked_merge_rejects_weights_not_summing_to_one():
+    """A preference vector such as [0.33, 0.33, 0.33] leaves 1% of every key
+    as remainder; it is a configuration error, not something to round away.
+    The remainder is given out at most once per task, so on a key of 1000
+    elements the budgets fall 7 short and the budget check stops the merge."""
+    task_vectors = [TaskVector(vector={"w": torch.randn(1000)}) for _ in range(3)]
+    with pytest.raises(AssertionError, match=r"sum to 0\.99"):
+        mask_and_merge_by_weights(task_vectors, [0.33, 0.33, 0.33], seed=0)
+
+
+def test_masked_merge_takes_nothing_from_zero_weight_tasks():
+    """The remainder of int(n * w) goes to tasks with a positive weight only,
+    so a zero-weight task neither supplies an element nor competes for one.
+    layer1.bias and layer2.weight leave a remainder of 1 under these weights,
+    which used to go to task 1 however small its weight."""
+    task_vectors = build_synthetic_task_vectors()
+    merged, _, _ = mask_and_merge_by_weights(task_vectors, [0.0, 0.7, 0.3], seed=0)
+
+    for key, tensor in merged.vector.items():
+        if not key.startswith("frozen"):
+            assert not torch.any(tensor == task_vectors[0].vector[key]), key
+
+
+def test_masked_merge_counts_only_merged_keys():
+    """num_params_all is the denominator of the random-assignment share, so it
+    must not count keys that are never merged (all-zero task vectors)."""
+    _, _, num_params_all = mask_and_merge_by_weights(
+        build_synthetic_task_vectors(), MASKED_WEIGHTS, seed=MASKED_SEED
+    )
+    merged_keys = {k: s for k, s in SYNTHETIC_KEYS.items() if not k.startswith("frozen")}
+    assert num_params_all == sum(torch.Size(s).numel() for s in merged_keys.values())
+
+
+def test_tasks_at_budget_do_not_compete_for_given_up_elements():
+    """Budgets [1, 2, 2]. Task 3 wins its 2 elements outright and task 1 wins
+    the other 3, so task 1 gives up 2 of them. Task 3 is larger than task 2
+    there, but it is already at budget: task 2 takes both by magnitude
+    instead of having them assigned at random."""
+    values = {
+        0: [0.0, 0.0, 3.0, 3.0, 3.0],
+        1: [1.0, 1.0, 1.0, 1.0, 1.0],
+        2: [5.0, 5.0, 2.0, 2.0, 2.0],
+    }
+    task_vectors = [TaskVector(vector={"w": torch.tensor(values[t])}) for t in range(3)]
+
+    for seed in range(5):
+        merged, num_unaligned, _ = mask_and_merge_by_weights(
+            task_vectors, [0.2, 0.4, 0.4], seed=seed
+        )
+        assert sum(num_unaligned.values()) == 0
+        assert sorted(merged.vector["w"].tolist()) == [1.0, 1.0, 3.0, 5.0, 5.0]
 
 
 def test_single_task_vector_is_returned_unchanged():

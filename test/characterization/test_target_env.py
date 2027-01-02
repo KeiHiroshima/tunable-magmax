@@ -11,6 +11,7 @@ import glob
 import json
 import os
 from argparse import Namespace
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -64,6 +65,21 @@ def test_explicit_ratio_is_passed_through(tmp_path, monkeypatch):
     (env,) = load_target_envs(_args(target_config=config), n_tasks=10)
 
     assert env.ratio == [0.6, 0.2, 0.2]
+
+
+def test_ratio_may_be_written_as_a_fraction(tmp_path, monkeypatch):
+    """JSON has no exact 1/3, and [0.33, 0.33, 0.33] sums to 0.99."""
+    name = _write_config(tmp_path, monkeypatch, num_task_to_be_fetched=3, ratio=["1/3", "1/3", "1/3"])
+    (env,) = load_target_envs(_args(name), n_tasks=5)
+    assert env.ratio == [1 / 3, 1 / 3, 1 / 3]
+    assert abs(sum(env.ratio) - 1) <= 1e-6
+
+
+def test_lsb_ratios_sum_to_one():
+    """The NLP preference vector is the ratio itself, and Tunable MAGMAX
+    refuses weights that do not sum to 1."""
+    for env in load_target_envs(_args("target_data_config_lsb", n_splits=15), n_tasks=15):
+        assert abs(sum(env.ratio) - 1) <= 1e-6, env.target_id
 
 
 def test_both_conventions_combine(tmp_path, monkeypatch):
@@ -153,6 +169,12 @@ def test_seed_comes_from_the_variant_not_the_entry():
 # --- parity with the implementations this replaced --------------------------
 
 
+def _legacy_number(r):
+    """The old code predates fraction strings ("1/3"); read them as numbers so
+    the replay still covers every config."""
+    return float(Fraction(r)) if isinstance(r, str) else r
+
+
 def _legacy_vision(args, n_splits):
     """src/eval.py's inline handling, before the consolidation."""
     with open(config_path(args.target_config)) as f:
@@ -168,7 +190,7 @@ def _legacy_vision(args, n_splits):
         ratio = (
             [1.0 / n_fetch for _ in range(n_fetch)]
             if config["ratio_task_to_be_fetched"][0] == -1
-            else config["ratio_task_to_be_fetched"]
+            else [_legacy_number(r) for r in config["ratio_task_to_be_fetched"]]
         )
         num_target_data = (
             config["num_target_data"]
@@ -198,7 +220,7 @@ def _legacy_nlp(args, n_tasks):
         ratio = (
             [1.0 / n_selected for _ in range(n_selected)]
             if raw_ratio[0] == -1
-            else raw_ratio
+            else [_legacy_number(r) for r in raw_ratio]
         )
         for variant in config["variants"]:
             out.append(
